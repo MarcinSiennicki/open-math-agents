@@ -1,15 +1,14 @@
 from fractions import Fraction
-import base64
 import bisect
 import hashlib
 import itertools
 import json
-import lzma
 import math
 import sys
 from time import perf_counter
 
 import numpy as np
+from functools import lru_cache
 
 
 def subsystem(columns, steps):
@@ -43,1272 +42,6 @@ def subsystem(columns, steps):
     return np.log(q)
 
 
-MOTIF_BYTES = (
-    b'{Wp48S^xk9=GL@E0stWa6aWAK|L5!p;n`U4{#^iEKhfjY?{KZ~@L}N4Ygemmn#U3>*?^b5>H?<W$8AG=$ZyOq<mOr<+`Y*wPZZu(SEaH+tywnX'
-    b';X}pPr=2s@C#O18v9EAYflc(>M;|xE)2CVmXkKFAA)pw7sMI+gyG<!UL|rNi|Acy_e)v>Ft#a!|qiZ{Bz)`=y2e*2cWZ$^O(U3`tlxYQX)7Ffu'
-    b'<hMqaiuCnw5i4Rl&;>1lHXj213F|euMRo1@F<cdMI4*IH8Bdr73kxzXO34svfI2+3g4c!M;5Oc>pfMXNtEs6E4BS<Vfi+Q3Gr!N5X7>8S!az`a'
-    b'afk?9M4Tg_*t`!TY29CoGS*YJ{O?Q~)OT>%?kx=2LPlVGW#7glG``;KcYeF#ko0;CRMcVERiAqM`|OZ0R0e=Jb8puT&l-'
-    b'd0IPxD}8q<1&mVhy>)Ou44T;&bzDmHb%Ly!bKKwcrF1)lX8!lAJg?HXH_c0xPcPJOSo3#CQ!=}uvj>?+ioSe;kBWZQTPq(rVi#pnxc6&~fc=6}'
-    b'Y-'
-    b'NX!rbXU>aOELhg4IgF1#GB9+lhEQ;X8Wn|pZ*r7+i7_*V{(*@;y}H>+ANnH1P8U%51Lh=o|9Y+TAaij2I|Te4bxt%cD&s`gG_`L$Wl&{%AiWDh'
-    b'6V~YW8dUY$&vHX#!Ed4rH~f@ua4s@p8pV>!23r9Rs5`ToeAh+$(*peKLysiSXGb{r(u%ov|Eeb&1sB~XU#`e0t~Jr7WsIXFR}AVk-'
-    b'2LMnie1LHah|wVtK6)xC{7(_BD{}0ymc3T#bvYsWb#b!h|~<Rz$fMoFtMXgElS!nWu+<{OkbGTE~dx<2(u{p;5}Kj1#=kEEp<B71PRqsMR;<g1'
-    b'`HfZl3u~r!k5u!^d7DUcT3(;D4efH(Sn5%`*y|<0BXR9p>r&mgL~MI(wP02*9Ycjh*LOT332z;1cv-C#GC-'
-    b'6r2M!P*CmDQzCdBw=BHqm+IHk{KgYhnN2kuK{nV&Tq!>QUt0Mc;J@GwPzQ8BX9pz9~@htPI?euSGaJ0lT|2N~gZU0O`7RNfCb*>9Jb7&C-'
-    b'0l6w!f}MP1*{ZeU!Ck4kwJAFPV*RNf!`4zYKwzi(&Ta%2#_?3Y+bc>_N9vgr3#<sI=l7`n(ln`_kzNT0HA#uJD|H&(r9EB^Eojb=-'
-    b'QnLu17$Ze(}F-UR<NvjK7R%z#j46D3ua!DPn91ibQtf~N~&|Wky^l2O~S+MGZZjkXps$G$Cna$-'
-    b'j^E3mks)!Xz+YVCVVnsl>6p}my_e(vtW+P=Jd^IkD~S<0p>@7)w<f%@wy5{&r3$uSw+>IJATFNx=U{DDW2X0vZsJ~)^#BxDbC4Tq&V@^G-'
-    b'SheGljoWaqximY)PSk7|2Dv2<bL-'
-    b'>A9|k8$Bp6<@=<C#~wBRzwJ#Lf@YoG5h%pOy^FwQ{?%1IkBr?>XI1M#{_;n)*0pH#5NBH}4gYF@t4zJ*H0-'
-    b'#YbJUP%cD>&2!ZP?2_MJT+`y$w?`x!qQ1(2p%UPL%q0|er*T{Sfl6ZZXD1voZn4Thefdxi!W;h;5g*8uGTTv6~A^zQ<<Y=|qod0<fRGINMI6n&'
-    b'prK)i)Sl~|DDl49zIfC2V5?spSC_v3f5h#cw<S>Jfa@c+N7jWrz6fb$Sf@9PFKD2IFx3!u|X#+Leu?P`(>pxn{i?p4pjFft}wo+4gnkNk?l&1r'
-    b'hLs@?7q+lsk}BR5|4E6feC?<v8U%OHnCC!T!nu5rfV&&U8)ky|9^Kk&L2vLB8>zCjQHEIMxvKfZV+qK7h3XmYzLBb`CNgVec|5xJ~crZIb!da*'
-    b'1d+308tKKz2*D|jlu-'
-    b'R%RffEmQ%jgMCmL4Y|PHbBERT4*uA*E76?U8`_aOT1#H$JE^j4Oe+J$BJzK7d+(Kk{{AqplE6itubRCA(2C5KdFTV^XJaG>XPW*6(!`ygH6xh<'
-    b'LuVXA|E%_M_K5!8``S^1jre8xnJ@VpYaHc%@)GDa*PUMP=keFKs7W+)*JQ-7g)a-'
-    b'gCvsuQg>7hpk1xDGq4<iA)pzB3XhkDd|hI|JW2Nc&HN9zLqQC3;fip?9;-4)b6c{colJ^pF@B-'
-    b'ojofX#+Y3~aP$bSM|3B3QuMcPcdO~TH>m6Nf;LAs|BI5+ethA1GS{m#iEa`dEAg%it^8sj=QZ>rmshN8^CaUdylQHQl)uD;uix+0)aWqZD!Q9B'
-    b'%wKYTD<M7|?iA=#*iR=&e#^PPUp39?$3>lYb#{E-mILN}9%&)gi`!}ORvTO-nFp}6w9{5dtPt#+!?wes{-'
-    b'x!xLlf8mgW7P>K*_tzovmkQ%A8i2N{Lz9)$_^mpO^eHe*2|YG5!Tv<!z{<tcL|M?p@b)S=H;?XwRI)tl{#EXj)yu0M~t048cvuVc+e$86}h3_i'
-    b'zbD98hk734DgW@_e9_~<mrpbrEi(rUmav6Ut?lbiw2y11NzqtHCKLUN+#ql0FQvyA6`KR4N%B|=(oEfY1cChv}4m!EG6*(#C&>dvKfJnd;+%xk'
-    b'ThMzF2<gAE+ahcKJd@4C@$=!D{CVjloDLordq)8m2|%G$-C0X4g!a$InKpbq1DJNy*eo8a5^8L5+xtlD_7~A$R{u$e|F(*didU|c#$OVJ-Wzwy'
-    b'O(8XV0SLfDG>TNJD!(oG=#C625-R<ynrP)nL1pf+v|Va-4m+5we@TYy|QbFL4<|M{W<lTF0CBMpjmPOY5X)m&J;FS=<ui21-'
-    b'j;$*{Kbaa!H)l9}90;bp%R2u<AD9r|I5q`cR$-8L*`3$?C3<qf{ICL$qI-zA!|iRtUE4;=!%Fap{ZTN#dM;jrM(O1i!tH1U^k^WW2`5*FLOf-E'
-    b'af-?PKnWeuGUwNZ)QOev^XR!NK)xbDR3MZ9$N&P7M}yj|fBzRt{9h2*TAWRNze=meAtSa!-I=T-'
-    b'E1jvEiJlvNp&CI(u62Af4<5APrkUpu!MV5#g&c7=2PghTJt1CVrs*&Y4Ug`c=O2W)`MWPywM|(9kIJbm}Yn96(cN%$;pX8ycO^?;bof`fuTmq%'
-    b'QhBIw6ccZXy!5vB}--E`_Q`=}kxE{`D*Ky_g_z1+-'
-    b'jt+<)uLNKJ3GUF!`8wxT3z6La_qdVvM9Q2*Sjsr|NM<#3t!<S6Bu_yD>Hg7i>PTrV?CF;)^O^%qIqrp$gIW!9-'
-    b'YnX0n$&V?;ZBVSYuXwC^F>oc7OOD&x@`d@7nZ#e}azp^N!#zYs~bK@=lcnmijMPzdr_3I+|@V}=y{dY18*{?PeeT({TH8dYJk^%=&vAhIhRpHA'
-    b'Grod@accULiaj5V@G44)aJoB+l>gRDlY@)P^a{CY5WNfsZu}wv$5}QGnEUt*RROCw$dB&$%RK=(uh!7oMcDBPp+&RuY_73_3(H$R&M(X0UwHV}'
-    b'Y;YJ|5Pazj%2SX}p!5ZJCmmG$gu)m5<r}|%ge!QO0O$gC525w6Barw4bDUaPE<`C}kRe=C|{jPhfDo4}8TqPU-'
-    b'5>u7xp&q1N@=1AXy~K(y=K<xA?Ffv*73n>Z1N%C=KJ(NPP6*U!rZQ<hC05gk&02a&$s$dAJZc7d@|vtU<&B}cnptzy@002xl5!W)JEbl09;GbG'
-    b'R-'
-    b'Z)^kSQA{i)YX<mi9ult@Pt0spsIJGrB}XF6lYoE0+v2yt~oP?(b9a)@O4ld#J(x#I)s$nU!c)Z!&0pg&Rb&69|aa2FWwX0&W53>OPtVh@R>sS8'
-    b'XP6uM@s;F|^k`0p3bYJj~^9xXu`OtIxo0?WR2zT$>SWq-'
-    b'^M!pd{c<)U;CN$&lVG2DyQaoaN%V<)8If#XS5HV%jMAZh5@Km_E14V*fLoP|}pyaN))p)D*+Ng0CwTjHadk_#n4RX!I;M2EHj#RjWF9T31Iii1'
-    b'EOLl(|kp60Y7A5+qGj3|=2|bEcOK+E!a=rZ`>V5v6$1Q@`D?vj=!to~0Ty>B?t!?3sXWcpluq0V8%Yd~lozE+nzbi^Ic*a}Z{|Ww?l|*dX+OGX'
-    b'TE>u1TO+Vpj{^>_5Z5P84d143?|{76+K!HL;06Hu2r;$e{8Xj<+L?#9Q(n1-KX%U=4Sp-~pj_@O@TX!py)M4?Zc-ssiO!8z~6|maVt_w6hoBG*'
-    b'Bt=g|cK^m2O+hG5gJpM?cqPJ#jIun?PEXm9;W)+vz%;+sST~w9=DcV1rHZ`GD$KuRI*#(BfEge%cZ>cb?!8;|(4{gsZB<J}EI>aEYMBVO_Q_{l'
-    b'1kH;mJ&gLxORliqy{as8+`^9&TTqb3$@Vz*MIyKar@Bt)apx=m}pYK7G?w*^bK*j3Da^7|KV%Z%SX~#aii*36`1fwVPLZWU6_q{(9~z5$aU!B_'
-    b'=g;e2Q4FL94pLw$1<29@t)<8O97SyjF%mKJgp?86mHQp%y%%rHv(8cdfQJlZpnC2xYukvebmyR6QuqgwVLv)~`goB!3N@X=f*83=g{5pX@Fudb'
-    b'2dl0G^-{iB^ERQHqL9?IdFbGn%LDGLFi?9#B`6TPLG2+B+Bl*1@a~KUpdvRRdBIIui%)>?1e)Ml$MK{_AXY1wS?-'
-    b'T<<Rp<c2Q#RhW%bdvt<?#gN{YdYzI<Vn*cFO#o671!aZVZ+r|a!W52QSz`J$=~9mJUhJp6bTYkb5<}e+!TJc;@beh5uk3L((hJ#eseu~nOv;?s'
-    b'd%Yzw+5U{k716H)V$pN{oDd+34i!KU=2nez3mb=MBj0A{P$6nil~I&B0nCq}ECJp{0y6!((sw5RVXqwnt6~f!s~LZmT$m<=1)ffrBc$qP#>0DZ'
-    b'!W@=Ag-_WsOpeUnTZPnhDr!jH^ni8)A4&T)V)Iql1CPcgL!qqQvVd~jO5T5Ol%uOvAxl>)P>qP@M}a+ssildgW~7TdZSs=SBDR0c>NSy?_C!+^'
-    b'-f4FfhSqqwf<EE&XNLp77*C0UkNB4#xyD17n+O0kV?V4^QEA&#k*OZMXo)6K_(ku9i9@D%hpaktJDKbJw3Vy9LOssL5T{_2(I^B1;?ls^qr5!|'
-    b'SwhOIyuFb8t3)=^6nbw?*fC8V*fL|>{+lh-AeAG5DebnimB5{F82;o#G&k^hTR}M^oI5bPF($Lz=14>?qTpZ1-'
-    b'Lw>8(zg~qWg&=RV){jHdX+TW4(cB)%TNm;<*1yDO&XaFq(3s9%1G)k=L0iR))fiH)WhanWBD<Z)88w4GWPKmg`J%;(u}(_6;I-'
-    b'q3@LK%3o2*%Eu;P9?{EmCewfIEZCeNUycL!(Pqr+=37mikT3Q2OHaOQkG95Wv8)%_U<Bx{KTu8V~(k8U`4kyc-wQYoewhx6RDJxNGpTwk|+CeR'
-    b'b#AQd^*Y6}x3xn23*cmlLS5mum6}oPeod_GMdz0rbpUX9hXwwd?5sI7{4eVc>8Am%(Mex2}--'
-    b'4nGpRYY=0*_`!`)SuaX@mo^rQj8qk*l=Y#s~NNy)2*R66oG=sFh)EiqwWVf+4F>)_syT)G(Lu6!0>qr2Q+y9aDsqM`~Gr1@%c7kUxn8#wving9'
-    b'KRPxD=EPNUe&;&kFsdfX+h8S0KP;cqIatvGLXQz@)?J+DJrOh>=mVM)CgG(pfT#hPbhjC^wRV_Qfe%^G5sKmUn>Y<CVU?N+_XL>OLosovWuDS2'
-    b'exuDFUDW@6PLeR!>(9q5oc!TRfdvu@C`UnK<oi``qe?8+QQt>zKaYgN-'
-    b'_1|MN5AYqk1s)l6uVScmop>)dCFmBo8gv>$v>#W>1BH9q!4gO*JVVfgH)aLRzE!~QShjvnWsHlE#HTIB7Rt4n3&ZQy8clE}x^a(8lhGGqAs?vK'
-    b'ZFnjy`p&1&f~GkFuKLTC--k#+5}A(v@ModL-Rrv~MLFdY#eUElx_gVZ?JaY16s0EFL9j8to)`C-=7QmGuB4Vl{u-'
-    b'^_H6_btWT<kLoGEMmq#j8pHpHq^!1jcTa~7y<8iKTnm8fbXmsC96Vx^48-'
-    b'^M=%te`3j%fz$qg{rV2WVRweQ!<ExUxT|idduW1cNhC1C?&F7b>xI^#r{PEvebe7;@7o6SrSP6|}4qbhgon46hxYl%|C`$_~dS@anV!i%HN<n<'
-    b'4RDa6ZXokE`?q(c!y#n#%T(&b`rJmql`i<eg4B?oR+yXHIfMpRv_+6mz>9fs4srCKR%q5mZ{dOKE$tEVUG*sl;<UH2KRYsAw!!toDS1k}mln>n'
-    b'~75QH;8netxAWz82BWvObjrpM+BdjePKu)Sh@P~nl!Ir=fYz=SIrwXmVdMxoV>Q?e6KTE%nbQ+?91&l|Gt%02gFr8*ulCU@mXW$zX@h(`O5!Yf'
-    b'G{-kxo-pdwd783S2(1Y#`k=cVbkR>nd${r&gU#XE6MTEbhI?jj5^acUKr;(7P;cc@4bJyPUn^H_TJ&e>IAPcVrqCA9qnN)#(9*E5}p!K+)DJ1W'
-    b'(h()*KgkQWcLAtZz)qcrLW(aMVq5rZi#2-'
-    b'z;N%qq5ae)zNl{Mb}$8u<#MD334qCEzH01G_kGZMM&9oTith~l%FPiVE(9rYwzR5g|ZDYhu7EToPRqlGFeO5ieFb^-'
-    b'Kp!VsxNRWDr~ihA^mRt%OKjm+fj^W?NHEsxbS0l@4e@kRtnKR;_6-|a&0-5;r1RM2FaCKOZu)uWp~vnB;RFynZ+I57l;Gi19wi@`-'
-    b'ubMuQoZpbZjs)Ph{MGB74u8@(TRp<5vxTeIaD5q<7p`)n{leoa#0-$u$?ic^!J}sm~M4>@X2R-B`C_hP082aH1%-'
-    b't2|z+=c9(__7pCgV_GUZxzz*(qjkbO69_!#g5lWnPl!!|w&Zcz6uYLYXrBzlFV~F_+XDj<IRI#IFzc>X9&bB|!k70*mX6G`lRbY*}^yZuws?p}'
-    b'rwu3E_O#;~9~1a<2}VJy$$DL>n81Ym{iw+`yG2)Ki^78W9XG<X#k1TH$!++6I!Qqv7T$5KWGt^WGJ1&ad$>?1jR{2bcvi$t=_cqyw5>h#^s_X='
-    b'%i&=L+Ck0Fq!pdN3k&dfV&2*NNIX(`SJB!W6eoLQ*@mwFLUQRR9)n!=jNoMQ!aqF);nA)Y^ULFavyzy*&0%r02CTX{Bchp!B3oug|iXmexeFVL'
-    b'c(;KmDx#dh<)4C#XdmqKq7^=9%Gcf%h`a2u==q1Em|lQN3`q0;2Ef(XZ870kOqV5rSZ!*?=x^{bLnE>@f*N;@UdeNv6A(a8A)hCbb8!lsF2u;f'
-    b'Ls82<+d7b)udI_nOxUX#CAYKh7Yv+uqt^Qt{}$Lz5d)k!5SfIgcnuY6b{)pTt%aikOI8862*~hGdG<x|`x8Ob*oDRxDSFMvDh+hyMN|I8vtqKE'
-    b'xSH8*?f}bpUdh=w@qCyG4q(m%eDs={+y6cdxTIVr(W662Jt5$u|>5UxD)vkITDRbR@CEr(@uy7-7Fxl4SyR^soT#%kKRU<^_{H9-'
-    b'$8hW!eG%^FxEsAEX;d(^TPX7)>~TL;RoaZfw}UrHYt$4;pb#<p2?`0G-wS%o$U`Z>8kGx$|OEV|tbCo`31I7H`BrrRVv-z6dlY-'
-    b'3s~pb)cR}k0IiWX?SFZsoeh-Gfnra=8cx2pLV1Z2c!6H;xDmArVeU#e6jAa9^CTf)}xkoDS}#}M7fQs5Giqnc`_zXhMQRK=U#U{6hJF!)(uU5d'
-    b'pBrRj5hyVN52MTLII6RltX>G4z^~c$M~ay*8kRT;lrSo;MfpJy9=H~K3Q=d1dCLJNb|$YZ}}UAg)`fX<0fivp4Od85I2xt)l4y$d0qI8e};kU2'
-    b'+|-YbwFhS6ftL@lesJ4E|zA>IM{<#S_4x?Xh@9I`b|FWU-qL#><7#vI?QuNfJY(YZ$n|_w9`J}ZuGNOo&sAt1IRZaPX=VFx8wtaZb%jwznedOV'
-    b'(ui921|bIc^l}Wr0k~ZAo{2S!R#gFj0B*>Gp7&`AHPQD(X9l+55V_&**iYJ!D{}fknPV`OF1VuRhyADIqS5Vk6BIqv<~a<cw1wi#1i3*lm6i;;'
-    b'cQsPGgVvs?XtY}-IIEEyA}(Rxi}EG7U4#ua#B*`-'
-    b'|m%Jn)L#f>b~gQ7f%{wa5GxxV%^(4qSKJn44EwN%@s<e5}b@!KuBr=!3?xbxd$t3U6$yb3nky%cL+Av{r?g)pClEW@?a;^slFf`+7uO-'
-    b'W}l43CAv=vV!InKD8et`R?utoiFDcd>t;jrx2O)CRff1`4NLKv(>BlN<LmcWhKcIu60@qO7PAcQShxEcUFEicE|EZMvKWKz6w7DD_RY)yC%P8T'
-    b'@prHkwqkK(s}7u;hTu6K3;6-'
-    b'7y*zlV!q01vqnwbPzEz+~6ON4t<{j$$FoHwQG=fr<Ht!977Qt=i*l~1ulW>S`(Pmdk%*oY?XwZ6$%d;#7(9uUIq@VX3`_~n7b&pK`G>hokX1IW'
-    b'<JozB|gun7<ZD)vQI33rSyxGTzY{%0owdHJc$y}uiI?+(qBX`Oo-Ozjd>}}9*+|+u~fZTu16)}7~e!A_cD&Xfw4aukLz6K0=UI-'
-    b'&#4c#iz<HEx_j#C|$f&O1822@_pf0CM8l&R%G|B}2<w_6CVC`X@b@R<}V^8QR89(m_jwB0Meu0lcIFIGn;bbtl8X9is_^W?tS+Z7qO23jiCzXp'
-    b'pRLa0=2VZ@3e!p(Z-fveB|ZY$vGy4s~d8$zc0sOZxy&)Z0`e=cRPv5pX#ojef99vrjSE!&Vu-'
-    b'6L*8M!&7Qs7hhmh2Q^_<Jj3WazK}OaM|`X5MkvGzeb~2zSL{arWtThy=R9p_<uERSX?t|h*Ii7<NNxf%w#TnqFPdrS1$itE_c(%I}+ARtfU9Z2'
-    b'L7fshlXE>aG$Xc?a=40nm8A-'
-    b'ia8s$t4OlJ=Yo;$d#Wla_Ad&gRkm5p)s`Y?9_M$6LV(RXCByj`tW>jHMN?xG@X>n0Xi{=O)Q1ngWUBfMBVGx<(1oJ;FM73LfYx(kN!*ygBbrg^'
-    b'=fi!5nYxv8!iAR~o5%ba!?C@~OOqO(St$zK@7ilR9x$vQxI^LNVfFfGARp;EkBR1%s7zo9E-'
-    b'R`6o%C>+XmEChxFh~Ta?4hB+ei|rY35<BF?mbQSCskd_$X(LYq5ID+&B|S<ZR18W_Xk;{Pf-YkWV330Nw?w4Z7`*vO;yjRzqE5Q?J<1(>1@^6)'
-    b'_TAX>$Zexg|NLtJl|nH$R;tFDKI%x)6PvA*tW&vwf(Y>^k^A)*ZZDKJz8PTRypOA{eUoG|hZSO?bq|#@lt@v>!Ch(~5~%aR@+%v7xftzA{UOsg'
-    b'P|ew-His42>=%FlL%`H4^JX7x!~u`_suQbw3-'
-    b'jejP!LdiFN4)m?}soaR$XV07tbBbWb;0Ty28mZB$O*MoC_L!5G(oxAdA;`5hNf>%s&en4XI65D)mb{K}MZ~oKFR_eFzWLK!HTWa<KDDi<*2Pc7'
-    b'u56^TXsu*@V=m{8#I;KgDsHb7)X-T7!B2`R_fmKCj^?>`sL1SH?Tp~{IWA!K*fo^de%Dgh^-z*(09^J|fNDfs<5A;H|jA1uX-'
-    b'$E?es)sH3bvW@UU)nP6WFG!}4bYX8rDvJK9eI}T&UQKCd2K(r{YBqOZSIL;con#u%bXmbAmOffR!%xIPcM18d%rY-hFbULA=jg(w=BgIqm8Byo'
-    b'ePME0J~)4<unq<-hs4*`@-'
-    b'COJEh?w3aVNmnI2pLA+#9~AdNSJZt3`C$*SXx+!H5zayDg16X1bKW}C@L@Sq8gL5#01`~o^=UFG&=VVH?r#@q+MvIE18BKdzm$G8c7!#zO%<pO'
-    b'y>imEW&-ZbYVL^;{abUs6>2iuQTmzWE$CcJhAUr$y1kXWpcT71X1SV(l@&9$z{vx7S6r7<rKmU=?R4>eDnrtY0=s2AS3fg#JeK=-qNqdC_>x0-'
-    b';PAGQthUVU$yI0;`$RQ@_J2FZ`ab$+pzY;2X1JQQ3=3ETzXIJCOKOc8ZXX2A`8z{|@xAM&IUh!c%Od2up{zKEkNzqV2U0xtk@HqJ;)<q|aE${o'
-    b'!M&L#FByOJ00;;~%5qv^I_1cKVNqAH*d*sCvmTye{R@KR6S&_bX2>U~-'
-    b'7Hp#es`v%PO|B1n^;5j~2gIj2e$|PUP%Fk|u;}e}Zgz<{|1mh~@(yJP;A@gvUk2xgdW-0&y3BB#}UX%-'
-    b'_t~So~26jDXO~D`2vaYF4)9Ir8xfh$cq(AIklgT##RN%MqBP<aHxZw9FU4@F)hT6`PJs#H9^Ow_Sk0J4##I+wlQX!b~Mr?2IsnxfjI+#H<RtL-'
-    b'ONq+<$X|W;i;C_NtE=k{>aFp1|q0A_?_QWA&Qr2;&L&OtA3M*AZKrGCFo2TL{CD6}h$m9H%4WBR@yx}M|0dauB(iOihOJ-'
-    b';&k0l=)^{as3F1Vf>n@>cy(&XKrAaxOCH+)3yd<A&(aMHeOP?-'
-    b'm#8$ULT3euv7Wh+k&6wd51T>|#Q>npG4rt}HxV5BVdH0@N$^Vw~Mh14(wF|f&~H);7P`iiA&gNb5{sLEExu=P=JJwL<4p+w`|01)wK%~M4h8po'
-    b'!{A2o|;mGzTibHJfoy3TKutuCK$RntpBb^d`}!`HTsxkKqd^~JQ^<O-'
-    b'En5wUgQuSbB81%(aRO#Vwk+k(=lh$SG>#of>2W4fYNsG`%ONrF&bGG?efL*mAN_h48P=ul>le+u|1y+mpmJE$HbRMRr#A&|0LMl^4xQY2})#r{'
-    b'$Jbz9QxU5h4#o_3HW^Tu&6c(KUP#nLGnSfYGvqMl$~B~Dl_iQTlC+!EJ)T<n=-'
-    b'dMQ1b(q8TvSZgY4DNZzHQ{J^gLCvKon`Iyx`~L5{%o`$&kUZCjDz%6l^s&N0>~dM%tv|u0x)aC?^qL6{o0XsydOdoNs{p`ecD6(gp`>hzlm7F{'
-    b'n$SxgZWgBG@aMSe&@Bj_wjF5KjAN*V74LXkWtMXf*|4CBog2u&$EMZ8&9MDDjR~9610RwuYYW)r&a5vbiVSN(gJ)fpNFV@LWf&#wJwn&19eYHl'
-    b'LThS!=NC(4P63-'
-    b'Ygdu?D&uK;$a6hZI!W;@s+p&skcvQykX8TVS)4#^?YEaWMp6(8PuX5*;&AAB|az5f#ZYl;)_T~DmqL_O>Z>lA2dg>UvinIR}CCuMX+p|Ms_W#t'
-    b'Ztm{)NK23lj44Ai~ARz2?uSv%@jA2YXaM#H9hbkeprur_|Ml2#tS<p8lE>-'
-    b'#LThkKZ8hVYf&rGzkhYc`CQsvD5FWvMJXWUl^uFdXM|5k9weqqL(a`{0IA04IY=K{YuUP)RL#o1htOAnjBkG-'
-    b'*m)O+bn(Go|Xke@5#au64`Kv(f@Tn!+sxfR2NRThzRm@S*TM#Km#_7WjkoZ|ZnAxB(=dQC)~6#AF!IKVYzZIY%BSpaT|ovAt`jI^5QdD;p6urz'
-    b'F6r6jy$Tfa6Ho`v(Z@|Y)$EvBm!9vqzYw=|*n@ky^YG+I@>Ic`ND>CQ2zmtP>G$v<y(`ZA_D8*HM9|FZ4YMZ(xV#=jnEO64bxc1*RGjRL}<j<m'
-    b'&*zHW@&;_9Fyo9`4dt1p%YEx=VqMj%JmoBrbul8F>mx0$n&zCC*fieaIA3St=_q9;EJu#-'
-    b'_f(0u>Jpme~ehByzvLfwe2=&v!QQPdKmO+4sEI(WqBvbT?l*9oKBAn;>GnTg?}Fu|RU4&8GFmN|wp@R&OOi2P_vBk^sR@kjBqL~UZHOJ7#N_B~'
-    b'#jOl5pgu%flJj>Q5c@%%x<d1m`sS&|DBF$%VpyvSti9J9^pdJSoGl*#ls2y5E~RPuW(%sV%LcC0qXwP;({R>0}=+R_Q?w{nY!3h31k#6}`?E%R'
-    b'O6ndTmZv;meE*^b6rWDrqWxTWWMFluMMEO>(q0=aOt#EA}6-3`&BIn-'
-    b'#|+>6f?8JVLyr@^VaHj1SBZIt!O!+qor&=vrJ++bF?lCWDi^ad{&4OJ7>C~CtJt<4CzSxX@qZJC#u0#aMoVF+XqxqKsozb2@=z=ZrHezqW8FZn'
-    b'M`)#OW0J)K|V`em6TobbRM07Ca9!?HX?{>u0)L@afsg3Ue3{J_OldwjS>To3Op9Kz;dEdCaq?EZ3OPv<NJg9?_bJi{o#R;uW93;W64_*ew&vNN'
-    b'N<B$!LpkiEr(T*Unn{l~1;6HIJLq_FlS?^C0oP^*t}1TpFYG1=_ffMogBa8~-'
-    b'wpRO#AS5fI5%xr+x;~H2;lhaeVFvbNQPTxv_J0;`9LXp&XeDL9vknzq(i^EoCO8Si_aZGX&mPBDN**|Tu#=7F`pP6$Hrf^wDWUGkLR)R>PxJ5P'
-    b'eUSpfo{+H-Tx^bWhnv%wO9yE3N(B^SBw8{x9?zEb$O7-'
-    b'Q7d6!m%EY|vu?lk4kIB#dh<hkuTD8=ie`FncS`u`4DM+$67#I|Ncmv{x#;MB%yj*&;f)uT>~bO-r>5$RrHj9U_Mt^h+7?J>d;7lrf-'
-    b'17H=MUL!IEK**pJ`x4xd3+FxY>Ir336f(VrMy*;x(GV|LnU=}<UZ!e8ecAB*s}C#Va=EFPQ0!B!f0aOiV0qM-jw~|P-'
-    b'%9}YSTA+Ke=pFQ_Hx&)rSsp;ro5FuE#V=+4H5&}F6JDp>uaJ~X19FhSdeJzs!+xaYjgsWy|3>|Z@$!j{FLAkIb5NB43x7Fmj^y(Er+&Lyd%o8P'
-    b'TQfrMMP;GOO*>#T$>Nyu_hj_mx1bf?w+j?TCUWeA^WE(MsjtZ15Dk#3JsLX`qm7s@iWwiCNi_4x|P>X%uur>1E8;pY-'
-    b'vQP!R%_4ILt&D(K1NsCujpKvjQ-ip7EOTU^nc%<2Xj3cq~FDz}+2W(90|%-'
-    b'h3&T^J9T^8)7_BJM;0iYWE<o{pbLEG0OtwhS?UAe=wybhxhlY#E?l8k6@($!zQt5bQ0cPLynv}7Apl4u(EX_r%|_IRMBzy=I$_#w<>jHyq)8dW'
-    b'xllA4+3s#a@z9Xc+N{>B~YjPdQ-'
-    b'*w&f?lsPi8u)kwrugG^KC`LCmau%A9eC=f(xB1#9Dv@?l>kl|DrQ+B2AbbKNh|7zF>15mz9y(wb2F8ae)JRYz<wTCRlX$AJr~pbM~lpew|tyO)'
-    b'@|E2Ia&HGFS*OA0|bikLcZY3lb36V&_4>xD8xg+OT1iie*GwP=5ufBiS+g&~%?7a+_%3Vj|4i~+@*rjBEf`&wu9vAobtd3A*j>-'
-    b'Bl?wb@2KI08b;R@@!{Tg7B<DKvYil{B=Pq>Q0RgQo9;IDB8=WIt3(R|$xZ-6=cTl7uWjt|1<!V-'
-    b'b%A4!Ck?LfTSoE;P>r!w@s+$xqNtt&@(UTO}<yK9xNGJNnu3iW7(x<yrYZRyvoY9FM|N#c=66ON>v}xce&BSVxZoGg{ksge2?w>9GO~+Is15wE'
-    b'j#5Rt1b_Sc8K(&Lu;hdp)9D(<&1Z9QuzmK0YkX!31pPHKu;pE42j^$q&v$mDJ|T@y*|dV$MTW3mCds#2k-|UsoC}R-'
-    b'ixl5Rk>r2eYk)Gd69)`_X0CLFl;=i4=Ik2d4-{OS+QG5wH%e5pYAU9iPP2KG>O^tpGGb5j!EPSqXqFi2Iz8*y-'
-    b'RVgS#+odA#{2<7?S%Ee~5Dr*hUVU&4o)F>-'
-    b'clbbje!M=?}+ypu5JW?VItGEM3y(!7u1%S%sI9c2_Gwhk1%oIW@zstaTqQ^b848b31Ws8rRSH7rA6!rq<-'
-    b'Xz7;QP@D2olH2$PvS@%6P(j0Zb>@fp9^#0NiRsX7zLt?mw=c7Yg1C+D<NhrefDHc{^15C{jglY(8;f6EyTbc(%KQ?3ip#;xzjhQEH6Ri}XZO$B'
-    b'!#9fz&=C+vQU0_Fn9T`Md^(3d;^%Ws(*ncSMKI&@FMl9>^lM&%U1?11B;6+8R*Ic?6%G}&T)E|L9w>(ZGOX;$aVe?UcoTsw$_l!O;;>BsWJe-'
-    b'n<Qtt!WU`4WDzn<D?^R$<iy@k#FWVA^`vB6xwGURCj&v$qBFR`G%6T#!CqQqvATQAQk4?dE*<BJFbA$bOfT~d-'
-    b'ZvrTntWVK3w2prE`^PuFv3oCc&R`}B0Cyf{0L}dSZ)si>7(_(NU+PC4HZ{Z%H<>xrH{4>9{Z;~5-'
-    b'`7^%>4s`b#(RSozm+h%&qZ~JB}^k{)Pw?rfK}!0D0|;6V6|kNC5MV84#Y(>qp-'
-    b'$|^mJ>?d<#>En?mEj*jUzNNJ7h8T7@=WK|Wg~RXnNzBTV`h6*Bp4lmjtgEXo#TBSeQg22jM#aH#ygW`0pl08&wV10{&uGZ8Q3I8(aO_FAJV@3p'
-    b'l3<fLCrj+UwQwNx(0FVQs#v)BovkRQ|T4LyPdoA5PNhB5N4U3}|uz9>hJLurt15$o8A;KJ*Z8Dsr8dLvmc+^9cnjejruPxVUk3h(7!-'
-    b'!&#cz?R|(?4`)(b{;$Fxglh&pYqKgmB%4d+-'
-    b'^1YHM7d6WN?*muPa%l9(_^9FzHseu)QTg4{PssrF4|8{qad11DJ;=^7<)GUogIFuQKLJ6HO9EDO>m+YtES*<qeWT|Gg!FM9?yq^@qR^>+tatc1'
-    b'x2AQLb*sutbMiDB8V~m%|4+YjWX5Xl>or;^%7wpm9s{<Dl*_HabVFf5hDt3M#Rs%1P2X4=6-'
-    b'T2Y=6@_4GEa>W>I3y_vIZo%>vP?&gqO=Zy=qpm9YhhRtid(G>m&gn&~-V-AyTF_h3J+*ds%DN{5-'
-    b'?G{jd^`+|Ajt$T}Tk&Cw$o7pRo)~!v>yI9IH_*haj?e^-8U0L1{5QaNsPw-2Lup#bJzzew^{|QqzFC-'
-    b'|7!;A)Ga$|fEOem*jaE(mHudvG&@5?&1O^(LxDdJ7lsJ3A$pp_j57xF9IwU6zIL2Wj8)|EIRuFB7%?5S010Ecf@i&KzGBV@Z*-'
-    b'tECI;Du5=)V9Gm0@#6MZhbsT()LO#k`j)ujN0iz{4uWPGKblt`+41P9+Yxh_^cq`cJ5=oG#u`CubUo1LgS@eiJZrG%;*N93}&8uQpcKe9nS9Zt'
-    b'tD}0JyCoNeZXOWTQ$Y*aePJ<w9`8(x%DXuYs(~r0`~(tEaxL<;O5}g>xrQc1yJ^M;XqO{1p0CB348D`zf1Es{s25hqp|?@ka^*L4HfL)R7WY)N'
-    b'3pb<vljlv3(qrI-5d+4E`Z$TyfQs7FVtIyv>%~?lK%0oI3Hbs5^;}QN@Z#bodaWI-gz0T3YnzQq-'
-    b'v7T<0_X<Pcr%H#2LEY9t2TI6BD&*~EvXtgf~WCKcZA$1R|y#d)?!pFipt9X>%b*h`qU1Y%f?Sfl}mZ;TY7MZb=Xx6|d<J{pv(Io4v5wfw$a5B9'
-    b'$KR%WnatD;y3{Dnb2$y2iLfF!7aF$XvB2P%tdeNbmwT+Z$zfF&}t`A2D;Ic+a;Azc)8ZFHrWf5eu}rH(-'
-    b'N>BIYZw&IL8UmeG0w*I(>{E>ZrL$X_y$Cqb+eD|aPtdhBgmbBtN6bWJt7)wTU;6yTlZ5p|1<Fs-Ea*)THs-'
-    b'vyJ@u^wiJ9eDB4s4<~ik%;$d6jz$eD`hkA{Jds{DW?;v8<=|dVW{&%9jLyFg}KLcp-'
-    b'cfi?0Yr?H~$O9g%d$iCFztZ@K_;VVz3`;{c6&tD|!H@P*He%q&s%{%J==PfsKD-Maj8$#j+zY*%EIK-=-'
-    b'#ox%SS=~73;I~ND}un*Nv&|qMiMhbh{K8e{Z$`|?S-dSI={R#z_9}v4-'
-    b'lgZocBrvbmCM5CTaAW%BTRW}qjf6J6x4&xJ^I8+FI#0E>7tz`qP#RZ5j0r$c4Cu(ctE&A;)InUF%Z{Rv@!4}$jBd{EOM({8Q%dRmAPLi^pOCe?'
-    b'-h%<2;;{gJ?}UT5g(|5N<vO#4jXwtqmv(xdSQd#R(je%J<@!u-)gP(QA7-'
-    b'E>U~bKptd{?9w}XbCrgM}Ai#=UDCn!=@9I+=LO0GAgp#95fdC<KRl05|v!a(ZsbGH50Fb3O3FE${YS1JIWXI@mawg$N1&hIihr9qa>ubHVNJP='
-    b'nRmlatf(yx6q(d67}Rv3wUY?fbRt@ItIqr3J`B@hbY=+HvW?3tC;XgThN*k;nfVK<PsFEhprUM!&vrqf(xo2QyLFU*RQHa5p!eL(DHqf%OVkSh'
-    b'hQ9-'
-    b'i8I5YZu*R^iXM!V?^yD0`r|{!owH{G*lEy$Bc`SIkYsULLJOpBRg1m~*T2HhQq*@LncS1TUrkhF43%T1*<<!IycYqdaT<r=@V#lenYnuuF@qDm'
-    b'^`8+$UaDPV&e3ZwjI13RmFxzB9?8-6Dx838!q)UYj+AMJal$JKFGNg?<+xm})<geUzSg)Gg>w`*IxXD_g=@K+b?}rRYR?2Pb{-'
-    b'f)fjp&Q;!XykU9kC}H$_pFdiL96Sv^v{Eo}ITk&R+HN{GG0k2K@}x*Z^m@Nw)QfW<rNC>mY<Jp<(!7meJaMRhqzHwLgCh&e4h;F)FBSh>j~}cP'
-    b'C#G*h4Te!UE-tPUXj}D0m{E?#Y)#0SU$gNp3ch*x$t&m`Ui^%A?xuGs)-'
-    b'oO^b0_}_B!NohKCON+95Ria6jAP*0EJL}HfQuGoTke)e#5RrV%pNaEZ6M6m`Z2*l^y>4Ff?7@gp}Y$(l<i5b)6=Iu8An`Na;)VGOs$w5U{(ps&'
-    b'aDxovKNvL3JnSv?<A(RRzRn3GLfx61Lqx-5Z__UJVI~FF1jsfH#(hh^)}RXL8ST9%kYUTf%Bx%WqG$*^_xmaS_I;<TY7`GTK4`t-'
-    b'!~1EH2;Dlr`pg)Qd8+rc_Zil-#^D2B`d6wo1C(Oo0@FoBK?JI&vk$TPPyiauK{m)UPSP-#|2>!c6SiQd`#hIkK8`|4;i)AX#Lg-'
-    b'@{!1cYeJwOX%~}`mb}Kr^ZYPGt_Z~jKd_J<#i5hs5GjBmQN0v5auSBc<jH}X~TeZSa2mLc^6HmUeIelq54$NSXq#8Ql&S*gn(H?rj%=NJUJITT'
-    b'wqY(875v1D83ivS5U9v%{$`AL%E|gU7y<Iw+fr74S6(%^ZaXr>XHAD{oMB1V-T|K5j%>}UV1!V;+4D0m&=X#aG!IT=YZ5I`n-'
-    b'*)XY#}D_bk+8BjHGb#As?ukwP-J>uJf0B6I+_2jaSn)=KD)Jr<|mdsYRWeD+)vF8#I6yY)pmwEjF$5QioH9P?19$TE%P#N_bfyCk^(LR_(u$-'
-    b'IeP-y*9$_zNPSFy`YOX#(2i!po|s+Qk-wLcjUAWmsP<GV;8b1zFM`fq%&Yku`)MMkNw?Vb6XeSP1a@^d+o~<d5(q7gBe2@%5OC5C8TvLno2?=!'
-    b'{{5?bYHe{fq;u_}AF+bGM1QxUT?dl+?h-'
-    b'Bu2@<tM}RSane@7)jE|#oTT&tB?P+5IV;f(9*iK}beUNF`w6pM5nq7iwr?%68B*NVfP;yX%X?ea@>p_i6V=*BLp}dmH)u;f>7joFfE}I1`rpA|'
-    b'3)`Yr-WDv3>@{tUjYzn>@OiCqQ9_qe<*a38>0<>l67UykBr{LDmi#RtZR*PDi)Cn#sNt;p75@fUh-qCM1jVJT{=D0Itjv!5g4vZWRSUz)z>N5@'
-    b'U&u67-'
-    b'FF^`|5eIPSD{o}DFrOXP7u*PAmXVyo*F}=2h$m+S{6>tK7c)3!LH(bB_1c3e{3ARA0?a(WNunpdl5LV1V00tx>?<5msk(Lr{K3I(i|rpcw4g;G'
-    b'S#dkqc4hV2NkO0ryhvQrnn2A!1W-'
-    b'Wv9AvEOVoONzpE#xzekFm#P^ViE+|~2<DLSqJlpV=_~Ju;P{w?POQ0M{;E=Y?FSNGq*B}9Ea@<_4{zk5TdZn)I<VFRTj=ztD972nJv!t)8@aij'
-    b'dr@;?7%3a4ah&xX|M9P(r!3SfU&QlFHYcbA&Dr?pr;$=W&l5qz>(dX}fYW{gw#O1vUzI?u&DS^;Ame=`aI#GH@q_WJ~Em0hT{rjlO1b;P#?66F'
-    b'%YNHE=vTIetB0f;BwfT$jV2nmwF`SB8)N}ErN^N)lC>uq^1l)5rFPw4>O3@%g;|!!KRzA#P*o;TFKZU||NX|YV030s>%%0)`+_Gt33(OCGms%('
-    b';stu)pqjf!B1mtfN3emH->nRCrRZNt=v~&1t=mbg6umW6t6X61s3YdZw!q?!--I{Vv@T2lxFJ^ZBn)%6x>2OUYjkI()`vnBr^c>3`YXjC*QPe<'
-    b'J*;eV)3?A8WKX%N1*#X)pGN6xEW%4XF;AUna_cM{CG)oT<!bEwhWONbKHLPmni2XY;bAycs^;VA=eip>;Vo*ISG3kfjp<Y2ivUwlWs&aZFG{xT'
-    b')t@i~Q2$tbHlG<EL`gsy)=(eUo>-m#>0T()V6CT?D3O#V!cawy>UgzRVQPgi-j9}%I9}>mYX*<M+&Kh#v69tOCCJnR1@pR0n??-'
-    b'n|ALBv{YJJ9?k|RI_9<gaN>`2F_-'
-    b'#rPfBxWqx<B%|CCN0TpBHHy=;e`S{(kJ)4kkT#dWgNX@S$IjcJ`B(oa?&zeV``h?iAr2ENo>#oW|kc?uo<X>U%zD{RPZtC;@UVPQfj~+;F)w&C'
-    b'{(Qiq<%Qe>pd?+A#gpt=Lw^XNl5{^&l9hK1gZ(9@4lB5?=I`er7|uZGy`H8UhO6_0iI8V&VocEK^vLA(1;*%co;tW1`ykXp)>W2yk80Sr7XJtI'
-    b'x<M_?#A&&?d_5RnBVO5$23ePInsFW`JVpy<s-`ALM;MVwu1Rb;x(G7aOA_i!OtdP2ud3wM5*nZ;d?xAvvtSTH(OgV)59OHn#kC-'
-    b'1MQ3YWk=^iP?4Ic!C9T|Gnv<m5Dy#pMT^i$(<E0#ez-ZAQR%!HB6MOPK7!-'
-    b'(c85c9?CneD<Q}LP1gOZ(F23HR6~d(Ig>l@b*PB<@WR_j<`HqI|GAre5%K+&6r@pX+pDu|3`Pp`E@TM0FUPyoymIEmVKZK{rxrmAb<q>Z@CG>>'
-    b'z<1MOND|u%?TLD2Ey#g9^SF^55fu$2JwPEwgLhT%ts>p(~*fn9@n*L%HyZJcCH73%KHuj7W??Bxodcyl$FF~PzpGnRK^M4%p_|4fJK*>RV|2i4'
-    b'PH1(k>baENTl<cTPi@fI9;uts{{xe{)m-'
-    b'ueR^wgec>~KDY(M8Hco@q7=C#mX+pu{sJ6AXplRmljp@RpwU!Hdrk4z;}Ar#Sjn3V;ISURIYzpdeA7f1}zRqhC`2PfEBeeKA^O_U<8FBruSSc#'
-    b'DaP2D?TM*Lfd2w_xRLQ-dHdi%>!j)uB?Qaa|$EA?UUio&dH5t_P}YFYb1!Unt%-'
-    b'!4BxcEF@d4yJibYa#Y}piqZa@Yr5k~t9e$|8J2}pO3Nt?yMh=Ok@P1mln|)HJuCqM`fzf3>!Thks+>!@!UGmDlJX3W5J=eZd)JJU8>o&12jVha'
-    b'kCPR3)-C1C{t@-53gHXM@iT?*8A*yweGrfz9-'
-    b'QNS#+08D2Wpclx@Ya2+J)_tRDhwkF+qcv!j6Imss41nB<i2&;(^j4otj^$PWAsG5IsvV>}ethT=0UiYx-Ylxj%zA5&*&$g2tsEHY3c_afc!MM$'
-    b'bO81`zaPHy1b^cNm{Vydwn|6~QEAoersyz(I*xBZHMq7CiBaX!>j#<kOH!k7zFNo=qVT6jFeI8-'
-    b'w}a75K*<J&%yU=4l|SHm<s}1cRun#7q0{(i8aZ0ye}A(~kz@6X(K$lJAOSS=@<T56&sxvACoejUY4bW72rLK>+K%MrtExOT+C&4R1YZEv|B&Y='
-    b'0{FEVY5fqen|OR_hRneg?D{>V}HocR!+`|AHXzN2#V<sm8a@_P3+&7IQf0S}A3r;HqUL=b?f;#mdFh{3IKboxSLrVD^neNzMq=FZp7-'
-    b'|G^_@Z0i(#`IrBxHWRZ#y(R-G+@)@Ch^>WySOV`I_wOFd%m#i4NzNexzzx*PS5D&%pm6daW-pAWXotiZVmbJ)5Z1s5jtMG4!=9-'
-    b'_UTw+(O64Hy?F_d(M-hYZm`5IRE5@}#i*`!6GrXz3YT7mHTY1Tenp($NLaW}XARO(r;E3(DnI3$u?m`8%#~V&(-bkvVyXYwNy<x`ST;y?num<-'
-    b'bZgr61Y2*CawsW&Jqk7?ETq}KSr0Zn17yL2{g3#O^9~W<jye*&hWdnr5N2BV0T?sE0v^#|Ywm=<9B)&Wac#6tDKPOq?p07z!@U^R{efvwkHaC}'
-    b'gSHG_7?m_+(nwI&(B@u~$hv-'
-    b'7OZ{n1vd2QEe<CK}_+Od}X2ZB(OF|{@<GdzGSG!RDiS}Fu5hu4GawD+`}AvvBGT!dzVN&4b2c9!A}YobA^z5Zc4(pXOhcF12U2MN6edVakxlYJ'
-    b'};#cgd#CXy<YO`Of>hg%wZudki(0mEmCbdSd^DNsdt6laekix;~6&)7JgC9R(8*Ybpem+vq?kGg*aR`aGqCDL<=nGq5kLlJyu!ri7jDNvXXE}o'
-    b'+Dg=S2M*v03{4gOz}Gi=!;y7V)spv3!09EZ!%R`F?{NC`^rLOBuUaRUUMdbb)D1ER0He@^uZnUtIc=qV>1hS>U(mQnqP(THt3`d$H!Cw?b%Nd4'
-    b'JHisb5SOeiRAzf~5eEjS5?e)139eAtR~3<T?etBY1OrV8?SP;O~<nvDR*y9KZNCpTUk^N}f)c=f0r$S2&>P6qqJTlg)frL4+jvUUxg-hi9xX9l'
-    b'Jbn_fjn5nrXNv0!>T#wN4c7r}F;{&pL7yP4jx2wkE#6tt^IuMM52tc#-'
-    b'MGyqCa65?PC?f|VK<q<6bMjCDV7Ax5X?Bu<xvS#lm{WpfoC{cBZ5laRqq17jEy0Mt;j>6G!0zFn%Ugl3_A8~m$8=Av30DcWrRSvibfrpT29txi'
-    b'#!<{yC3&xCr0kGDpxut)7dpR(GCcW2Jqma*1gDK-'
-    b'EyovN<s;IB<wdsqYxvdgr5qgI=mK5wPv(0qGQr)dyu3l;(;yi3zq{ZW`ClAbizNQ|yCCKPw-qG3Xp;tO?n)wM74j6gCJ{0b6OeROir|xMmq@W)'
-    b'Z+RWC{`PA{h6g_3UrkO%~j_@nszCy(vMrKQvum7!gp?^s^I6g<uq2@>P{9m)O+Fc@0>8O>-'
-    b'cexf5C#?T9bL~uA)xg)i+%hgT4u5R{t%~U*5Oj3D^Je%H>Bz@Zagd}47TI^KYM|l+gCwQaZ`cU@iRoJKsUj3>8O@}38n_(947QG~-'
-    b'|#5OfVs~3$hqGHFHjJ560}Au0@Y91%j0Fy1<EGS;S7X&S4Z!bGoO|Huihq)@M@29PJhmXD`)N1rKuIi`!@DAz5&O6>@vcbD@U-'
-    b'nsMlUOMcL>)SaRE|``=F7iYYG{0T^|Q5h~ETBou<Q9(IR2$Pw?+Y}lLExv;-'
-    b'YrSFH>UF*A@S!SjO!79QiQ8IjVVK+v{bdg(fFrUw#v`m7fRZb#^Buk1?s#4yc+t76pX8JBS`)T5#Kinw(0zZ?(>5P^mvWJ)*@(4Px2KlC~<u=j'
-    b'Trp452(MTijyX<YZ!#xn>p3%x#2__5z#iIPfbDU!^r(f9ZD}+&+ttU&ho$JcpJu5?Bn$s=OYr91^Ss*oYey?ve1ej^P1iGi-'
-    b'qubiP=m##}<b8;Z5XV!vg_Epo(Uq-aCw;E#@<vv8Aw+-=H!>zUv-'
-    b'3@Xr`3=|)=b?zeu5aY4zB;U42dQXB_Q>=GAhQp66egz<lbhn=%P=%Er!_f#!Gm)gKt4|l{ZE1*0hKuLV>e-'
-    b'r%&G>+#}~jVVSxcRsYkMew0kXpXvP42=q8|*DHj7f+#2zhSv~zIyM<^r~Jv;HJ4|Y)km|ar2_|I<%Wo`Bz$R{LdkoQHt{F6J2=w&a_cQZz5nVs'
-    b';I!q<SYiCNbISL!tYHPRX5#(HlTlc!d=!j(&qb|+C@+5WGOfp=NNqgx^u}Z^#OCz+K?fL5I)u`dV9n|nj2$?k6zu`nLgJ`lmpf)GDLODPf*%PN'
-    b'K2}YTmP6W0Etb`SKeOf{6XjffI?672>^G=BW|7{am4ux%w5&DO!h%58D?_|I=)6^VbbhO^TJhj@gHFJIXA}l^iy*s$Uu%+=0F0?%StdD{Mzb1C'
-    b'rEvy<U?d2(7t1-s0q2c_Jp{5S{djgi{s{K=-'
-    b'+`BwiSlzoY&%h+tgto8pro(6!y`~lw1XlT5K8IS;=I7(#PtWvU6D&HW|iwEK2UnZ@f5~fj1*(VQktcpE3B%`nW^(;;7dvH5)}s1J152+^qn<@Z'
-    b'E1ems;r;?Ot*ELe4!0M#177VWB*jV>{-'
-    b'tkxn&CgY+93jwZ1AVkyNW0Wt0_o5pq#_AyZ+p7fRW!3qdh)xo+yKhCe@a+^o^Y(1Bs8CwavGy5n^N38ucR>!$HqI{aOocIb!YsEH_Mk{;0Gf=K'
-    b'__L9?c~(a<QlkaFI`HM(+Sk2VqMEHCma@_0+H_M!`PK}k~DZ$dGpED^aa1hwsg$v%MQ>&yiaV-'
-    b'u{>`N23aNo^n*jGIhsdr>n0Xv8|yJXLN|J5ia<3Ol>ZFxp7eY&-~}m*uq(jFLDsvV-^{l<Y;A|B9wn+!B@P8D<9-'
-    b'oiy1jhnGse#OL^>vu%cI&bM9A^UaYNV%;#zNJVFriS@&GktIS@VIv(62@Aq`1qX2Wb@KQ<mxlC=7!FnTDv=onQg<C%SfB-'
-    b'&cb+&wTtWAw@G<7)Aguo}rFp3#&m-phM(gh-'
-    b'Ou~+gZW(0psE2o{yQ==I*D%3N&x8rz+Y$AusUW2BT_j#DVr>17Z}Cu(9jmlXvD8I$agbKCYodY}I3ZG-Xy@_W0R7$ZSG5f`$hMRy5AXpS9r>r2'
-    b'`uHI_$8b)wfb%U`Z}xwdFm+3Hy^t9=G{vr!SQxv$yG6iAzgY95`ru2oj9oD;$?1!Z6X11nd5_nuf<QpY%Q)QPj2iLSr!Nhp6ed7X-'
-    b'qBxCj>Z+DzxEju8Te7At~>{Cy9mLU1P>?Uz7@jKS?44|@KZ2&{4}fDH3b7WGz1s9PaJS|2;!YTD?#&+kQSlZAH$ZP<U}Txd200C<V?YRQV{h)j'
-    b'Mg`#rz|1z)}jmDQ3N$;qr4q`de{)fDoj40TKTlRHmqe}Tnh<9`)7})2_@_6?8U_m>j`m<E`TLpqH<O#%_4{-'
-    b'ty?0UP&3TvbG+VH+8t~uF)$tN=OYfHu)QCOOFP|4L>mVUXz0t&dzqJ2$6Gx-'
-    b'w=g+34jTUi8w1VTjjlNn*ZgyXl^ct$@w56|A4!K!i+~Ru!FUH3D9IuX`61VP0kPw6oY{Wbs(xzqmWZG}-'
-    b'Spcc7cwl8t&?5qXDh&Wzmw&!>sSPK;N!YvU>DS;cTV{sZ`eQV=92XmUjFX2)2k>>1p=6jB3Z`HNJJ}xi!DGWi_thjwtqsaJ&Qe#$Hwd{xvsWXF'
-    b'l21L(hmha%1i|3xMH~rl?l#Yk2JSOU8Y2+!YuAfyf|EtrPBm5`cRFcvOJO^?bBH@B}&BSngCW(BT%qItIv8hwNaFl7!+LemXL5RC6tII{ybhK_'
-    b'wDPsCRCYAz32lNbTZ7t6~Z^2M!gpfb=Uo-mf#EO#SQ;A`#hbO(7`}aDaSW`zbK+nV<1x7(I?aWP^|8V1K7}dUDIyOO?K#M1S@Zue-'
-    b'|VC9(8x@>frv}nWM3z`dY=?6{KiX*EkBgzYeALYR(G!uA_QrKW4G6p$_UVLKpXr)CG4geoZwC*6{uOJ$FMZp&RvxYC<8KD+Lpl!TFJ~5ii|HmA'
-    b'M{y7td&F+w~Bjy@v;#ITC;SdOCmzT2)na+%#Q_g!5s1!sttL^30YH$0yf`A6D{UhW+V$Rw8=R17@FVwG9F4<+5R^=~1<9A9f50w+kE1n(^G?9b'
-    b'zG@Y4v+Gq+K=#<;0rJTv;c?ZT*P~PBGyeDc2sGuV<*^ZT!V>7jRHn4fnV{2l$E(^YO)Z4M!~XlPs73i3T@tC-'
-    b'4xv0l|?m2L5Ns9fdGD|0uyh6m>}zvEEW67+k@y@nO#MNzq5BS!iRIp{l|UDb&DkjT4SyPrBT<mKP^$!NYO)>{*Fmodpt+Nqh?e?o=x2oDQOq!P'
-    b'?mPWzP+xe7{v=oie0wuOcsR-'
-    b'(q`_^>q&FkgC&^4Qo62;)Niu7gDuD8Imt&Zy4029@4Zot{LKwyMDEKBMdp%u)WD9a!anuXsw!!A!FGu9PzUZlaCA_pzGYu-'
-    b'0*F#r+Q>3=J|r<&Vz%89lyV)OKgwRPSUZFqcTTX0%;NY%Q!JlLX+2?MKWk0#L@E_vES~FU!W>&MCb+l{fDrJ@8q$1oefc5USj0W$(9)a{uP*9b'
-    b'Db33C1<}*qldCrj^BRIWELjdS=b#W_Yp)X{9lJiircNr<<6PNFHx`3fwS+oNPa@v6h;4>hxv29N7TQQC}Rh@<tg*68$5Ba5?4;(>EB3YNhh-'
-    b'r$y)gISpDKGQt5C&2n9c=Fq1j{in~DlKb*ot6xSTyo1&#A69o~~Ter-<`nWMo*GYA!uo5ldmW-Fa`@Mm<M1Z{0tvW2dO@iyZ5S=pR%ZXdnkKe6'
-    b'k{0)j7$4M_s*H;Y^pAClD;?!!OmMZT^yj++`yNkTbHtnMwF*5$NU>K#X#C-'
-    b'gj(kk`KUwn(OyG^QYhd+i7Qh&cN&)P<D)y}UZqSvAB2F*s?raeMt$zF!J;FEc;ha8@CE4TBE0Y^2c=X1}0m`3|h+45X@nFRP}19J3NJ6-'
-    b'h|hMrXQ>N>+0#>JE1>yu7Uzm%)~zGq>;F6vSazU7U{>k7T~%-LE;c(=7<J27`=!8jI#9kmnQU_6U(9|3-b(NZs&_{dFJLD9Xzp?`-'
-    b'#+j;cTu1kirSM5g4X!m9K|8U>ZXqWTV^W%ZI^H9(_D^U9mFJ$K0;|1a^KhKsZ)V@cRMRD8M6I+lYK{3~~ODTb9n;=A3GNYNo7E(da5r)pn)+du'
-    b'5dRgfjWw#deIl#$oe}P`bwsGG{>!L!KtuMMXKq6HR+chc=&Dfh*)&I!>aB8ZwqrZGX^<N?UOzx;Epl0gHh%X@{nzpp;5m9+kvK|*1IBD4zL7d@'
-    b'?BaW&j6h8jDFE<iSh`0^r>C(o8yzKWMf0ING;ZAs3S+TGAd~yPG$;hPfDtKOdtRuk3ZJl|szBj!Oa@+D~OCH7F0KW<*V%=Se>+%nMv$W39S7Y4'
-    b'=@xy>dt;MYaQ7hzrzgAu>j^`osSs(gKL-b;7jO%e-!GxR>FHYYzp0%q^7DVHd8gN{WCpd^Nc0UfTHcTIB{xp#vfbUlm@xu6uEn|B5&ZwMBJY}-'
-    b'KmCT1~Q0@7-lxVv$7ifQzT6^UJVe|AQ!V##KCeacs$~)w@k9};qX(Yj@Mv<d72;oqNn@sJhrniVVTx-WD9Zm<9nZ>88<i9!#9o3mN2EqNnMR@B'
-    b'@-E3>KJoy!pPcdx)-'
-    b'3?oA{?oneIdY7M4qI=QX%EdsSU<)Rr?cJM0`7nbFV!(17q_xdaa@GmQtCyigpRY1;0b&5nHVqWb58Awlgksv+UKMi&`_|&2o=`<Xa!85O@TSoC'
-    b'0AtZ*mLI<$9&FEO)q@@J?X9i*Fn1}TVo8hQ;lhu!J>bM6^b?xI6p@UF53<v*l;FjACHMSJzlDgY3@Ag&gi=`Bs}h66%IY3;gM1gWVB0AU?|v=8'
-    b'UFahgSH{sr6Hzi2*=|cjJ$|5l<(DXw|RxYFi;qez-'
-    b'nmdKY#?nx>`iJSJ@8oH++*jG%_~A8bWlCC9ST*_PzufIlCXa6TIU2V^+aVzVz#dDR~_rq<;%YIx0hTmDo(e>8_LWH$svKaxQV-Pb2fORalC`@H'
-    b'AKOzg!2i2qA^w@F8rl>Ak_{F!ORg`==B^SSq>xe`FbG^K&mI{7Th9y5NzGf72}$3H_+)ZlgI)*Z@bCW?7S%@V?TB>otN(Ke!(>-'
-    b'Uz=TVpXFxte-M&OaRn?^(4`AY(fVh)E#eK9|JiCkS@&Ia99)kz&o9>)t5MjeSlz@#8h&e9`|{a-'
-    b'vRn!u%9Lq!{RVA0*S>IkIx079dLaEJg5;_1khpdVjd$FGZy+xUmVqqdaGhdHv3SWYNyNUoc&@<Yoft$k=+PfN%iW4TzA$4>BW`QvrfJ@KZk0IH'
-    b'9Q54@D`*0YcZCm>NZxCtsV%hBeHp>$f@rVp!wZrzI5#DCNM)XP{`r{ZOe`ez*}vRz7HaWiTEVR?lgUBN^m3ZJPL0ViVM9Zbpkgw<+r(4Bsj5JN'
-    b'*ZD<UsEQ>e9Gm80Q*PC92}PaD?1P9LpBL-'
-    b'&`WgrfimT+V4bjjQ<&*6r|?teodH@1+X?FQ)}h5N1u$92KmgN*z3?xEd6dR>@&KQDHu?PA>XsZ{`IOZV?X-m?rUL?(Ye*_xK$-'
-    b'3|hn)#QvoDD5nJTTVX9=3h+L3>WyowgH>nc#N*iztMV*oKEgJeGvuOJ4#-'
-    b'2wuFk7*XI9^n2rXxhLgYLEI4ZfmnCHuZn{24NTuBJ9{$Bqnp_1CKDEEO^3s89z#gCedN5$)7%j&!c~}k?eX^A??^lAZruke|YT@()6valA?A>$'
-    b'HWf26OkD_PXuM4)X((e5dgYG4Y#LL>5Z{?F!<3vKFeSsMcARUl;NQksaQYDEbB9F^FpJOYB0iDbm?Oiy-McI#5+o+`-'
-    b'xiwi!`aW2siJK$<<W*9YzQJG2_spV+jFLS5x0%#P6o}5Ul5mu^X8=*@JC+BgxggK65^G5weM#|51@>FU6=#{^2vlP||Y}JFyT$i_b?}F#`w0GY'
-    b'+opb3en9JrxA|R!49q<Uf$pDgoqkAe0SuZ(xZ$_fo&CGBd7_{Y`Q^5OirDLs6Lnd!2g@#m}iySz;Q@NS7A!mr^CM9V|uG6}Tx*_OG<@i4mOG0S'
-    b'?8%>{;vN#&<*_AwiBW(K_#!jBQ|!$|b$88j+~}&x>=6GZcZ`J~9@)&P5WK#rxl!znj0Py7SOaji|%5H9OBSQDZ@mi@8fCe`=LuFB9f|w}rP!g%'
-    b'hpp{Jbpg`(X)cwLJ2?ARC>gUSniJ?jQ?<-'
-    b'*61FESn+$wj^^CRIlu2S*X%Yo{brB@*y3<B02O+FW$`wl1doz?vt8g+)PyjGB*McIM3*)d$*>LA`4eYrtbE-HZ#JDs|SjvhN2;~a9`dKxD#{?N'
-    b'>IPDil#m#<9gaKBYj>$F8ruSa5*JbsJ@$t52BwHsWvT*mBna*$Y=(YHc8ageUpAAjq#c3o=+4pKy#_Ko#l4PR~cKU<p`~Nnw$x!l+F3>-'
-    b'>`^d(c4eU(=_hkB4B4bQn-'
-    b'}fO_vjpCk5JYeggD!wUk4he6*i_AcG&qUbdYMY{1*D2^{_X>JB<)bJDoqL4e+O#U)0G2vP&&<J54C+y$arO~ylq^j|edL<HSwN-'
-    b'370B{8Wgq~Sch#hppFd;y44I3uU=BYyG*uO;ldop1*6$^{qubX9jV7=Uqk&h%Wa5Q3#WOlYU4;w=nnz$^$gpmiJIvhF`CaLNfv5`ZU%chHF8*b'
-    b'6`je9g4mIB;#bYHMb3BAhrvE=}0`mPmUVe*d63oI<WMAX?3{hje4`6SLLH4OeV=-'
-    b'Q5g2OUDN;lxRu_dX?%Z3E*)m0)6!@yhRh>$f767R=$L3N6rve;M(T|JiP88`7Fw1{zxDlZdk~^B+Z7;6x>BXO|a)ox%lXca>~>yk!BVymHHL(E'
-    b'1-v$q-aqBiK-'
-    b'f!{Pbjhs!79M_mo64_xM2+E38_CK4FGD%UIn0Az^!>MZ8^<OBw2Fc4ySZ${gVf35|KGjNzh7_={bq5ld*Ga3hr0cmCj3x<oJ+0Fw!1Dn#R8h|+'
-    b'y*3{M0bW<j*%`{*(X)p#eL7v^^<ekwR-nN2ATk;uK`&XSD$uufQEe;l6st9B??E2<&6f!{igDz|Xn2qDK*V}STo42?O@8HJmzGjhvn0q@MVur$'
-    b'YnH+^ZY+O$LCQhF&KK5!=<er6E`B8M>5!o99hrlOn3=>ymfxzfi+@a#&YiKYzXI|7c_rr8%yl(hHEKrMw$g>bPm#8uydLvg&fiKvMuuC#^rD**'
-    b'^wk?iV<$odUW%kKO{pf*ypa^FWPCiF1kIB!1E6L+4>_9UQklM3?IfARVc6z=G@4Jk)E5sk?^3L_NxEWzA;noZH3#94Axi$M}n2*?M%wE}+2BaE'
-    b'et*fXYX(RfZ}3=Z`u{ad_uBufoz0hE3`U~Uv+4o7n6p3mM2^Q`tTupKBqcrt$R3iz<pX+rp7!@U`y6%G&gSVsX99i#kw>6(K6T<MZ%QbyFDW0$'
-    b'XlOJxJ5D0bvgu0l_8<rxkO2sZ0+cZ=tKMnqKLs#2)V{Yl9M(0BZY2R}5qgG|)V!2xNbB<W-'
-    b'dar6eki50diZz^bKS0u?l%n?nk+R=k$<oWacif@N4yYP`48_3F~Rfr&$OpaBo)<H{8&(t5=zH4hOKO*`y)p9CPKqDH>OvrO>?%ItICqpj-'
-    b'm@E_f(aG*?QJ8mW);eACV=dZm#wkzO6JAnpCqvIKn*X)+bmbqmNy@|%5|<h(9;BQVfxs5pK^;y!oN<r}5TEAj4F<(5zKUks&*YOjabob#uC7<Q'
-    b'Y(H?U?1j(Fz!0>d(<(J%5wu8KHY1!8>A17u%FU+(WGy3;GzpjnTJrm<#yLDR@m;Blmgk2Gy;<{YdpQ0QYB6TH{y`NY7BUVK7Ox`Wvm1B(`&Mi-'
-    b'8nuw!FPg$0Z-'
-    b'j<}ST{Uy5zTiPEScWdKbKZIfZ?&YkB*`oqCE&T%sS?)&DKD@L$E4$xENTU;P(stN)k(fd*yK3avmGppQjq8#S<s&cPR|5;q@p=RS~fc>Ilv_8v'
-    b'W4l70yA+Dxm3hO13%vN||UJDx~Ss>*RWpv~-+-'
-    b'mZ9_DgXI4ocInnfe5;6%>cWZ@MTb%H1+&tQ7;ia5B~cb*VM6FhHI+}rOngwxOWsIzy9_(i8P1*p@cDIQV=8p-'
-    b'#d1j4*s72<KdzF(B^Wg|6f$n!0!${+aJK0WJR&~w1iCp!P2u=i%$0h6#iT+llQ!0E|3NLM6E-'
-    b'v&QgFp!X!B{oCqJ|&ONM8rb*9i5;b;jfP6@JsG75EGc2L<Ngy-fVEG*$TBNmK~5FpH9rKm!M=utP}s{UM9am3Qoej4JL{dNbUwFrtwT@$hdMo-'
-    b'AJL`=I=XIb(YP$J~4o)B?i8J4Me;5viOY8nC6usd^?*n%!Vb+^~{I?@*1vapI(!UhMB^5HM|=?)lbF?a6yQip~^erb=n6SEl;w-'
-    b'4V0p^+s7lgp39R4tRIDup<Br@C&Z_A$b5T~L>*dV-75-%AxlLNea!XL{5N%--'
-    b'%=e?B%9#CCn@McjEt6@>Q#*jPj}yC@`2SO&?z<=H~0P6#!B9MJ>6+g=#$`uBi9>&ZG1UNYC8ogMrT#fB*nx9Q(JYz~DeT|K$#TNhkUp}kXR19H'
-    b'4=D6am6#s~a(rrte9Ygp!xo1G*GU@HUpqWlt9?=`Yy*R?1S{PYLD-eT&$cOZ5?Ap9sI0HHSryfEK?2#``!w8--'
-    b'*qqIV6i%+ceR$C45V6N#1tHK-d4ymlCG!!q7dN{4)ZidAzEoS9Y74nr09(Ie-'
-    b'o6U$p(p9<C%wPdpHILL@C>=L?)f!rE)?az1nLIYN)UHkw%Wk8Y*riaNJly_mTV5GdE<LqNXSR#TRRTmQCJ>Wd8#)4wMgd74)!R}8cRLz36S^#%'
-    b'bkgH-ed<I?Fw1q=wxq&FIQVsaLWguu?^b`1EHCy`piE2&xfxocHP}+@3zjac#3OP$DL_VzN9Hc7^pNkCvyhh&1rW50XGmrV_BZ5koO~`svSl{%'
-    b'gvmC#`cp$leYtcii}$kkL7Sigzay}1RJ80l<xL}xCS)PbZmO_L!c!;$Z^b86*(Ch+{y{I9Z>8-'
-    b'W=c|l7EM{;1^cCF_Gmf@5%G;T+Ls4{DPGvIfGaGb9%s)!E#uYxl+~=HL|An;yU=KS~Dlg6H!cj`-xm_-'
-    b'b&@j6EuJiLygm+_7!`~3EWvu}v6gU(T@(&Axb&ZgeoX~(Ba5zbgvwxhk@nN`PMXkNIJuww+fzYUv<psqo7BUOn02qdgXU1%PrrS6z3Knt(({N7'
-    b'im}(nN?8+Yl&)4^>p-'
-    b'E&8=5%D~N$ulyU)E?qne`<(RQg%_C<iQsro7U5&2SoY_o%@m;e}bQlt*O9=YBn&|A)X}GobaQ|Mb&!oPi26r<K8(w$#=*i50721B?6HjE<mzx!'
-    b'bh+Zin}MW&0np<U=PecE-1Uva_l`2G12@#EZOA79;K>N<<|sRwLnj?PRzhLCedyT_Y(GhB>R<{-S-'
-    b'mE|m=MTni9_sUBBnx%s%Z3R${9l*L+&^9Z)o=jwOwja5o2XK+c<IcFJ=U-SeN0U$oBdG4=(Hn4om*~_|AuqXJY?C0D%zZd1v-'
-    b'2;+a%pv@HZvdOO-'
-    b'k5k#)t{yrD_%FMvL_Z+EM`pl)fbpn{y{Di(7P0&htxHJ1A6F<b`O+L;*kA$u3NU$$$IT|VXwzMP0RM^o+uv^44_?DWU@VE5=VwlWGhMrCPxYA='
-    b'i^qDX@?aLy~mBvxaAycDc>bm7_&0~#DIVvWP#ue`2Cguw`ecqTW{n`vasp5fR{rLufY|fXeOe|?{=T0KYmL{48SLBGr~0u&3{X54R3~EmH}*X<'
-    b'W?vX0%WNC0815y#-'
-    b'VPvBsa2W$q!UL5MK_DN!DpV<n%DiSx4PM(b6?VSBz>y47qH2!~p1_n5rsWy)9*7f3d$;Sg_aIYgf9ox+vuWD>SQ|cb0}7nNmFx-bM4h;)H4JY;'
-    b'FkwjY1grl1DNy$GIl$T`z=My%U-3Q4<=*9hoU5$1cg@1ud9HmIDIl1xB(OvK2A}@I$=A7%@Ed=nP@%W;^O5fE-'
-    b'6~znCp<%`GdfG(O6ZYQl!KZq_l*AJG89KAv(B46L~AUQJ5sBl5AQ*Q0i5UHw5``YwJb#kTgPCXVJU?oiA_cSBN0`kPx$7(Lq>F;riAIN=V7cP{'
-    b'%L|Kj)v$*n;f?9xUg`LIevI%PZxG6&d$<6tqX)C?C`WQZZ*ZB<j35845>wIQK~v;}joDG%Bm@0nRq2mopKvI9BxJdJ^A9Cf>V>LTmlYvcn+m~n'
-    b'A>@Z<T4Mo}Sewc=yd8!wm3+D_F>68+0@M|wJfN0f@Df%0`Prg6!q$QVdYzUylXnE&7YK>rNL^UOza_dKkwp{yrN(Pdo1Jj!}Gc|a}DhmZW(ySD'
-    b'^XO(1<{L6~r|84WYl@JoM(a<aBrM7t$ct6{uh`WGx2(AZTN;;OZ>EYAfCfAv28KvjNff!7tBkBYWG6G%Re)BM<pkDKbU=z~TpZc`xq`M9jBz-n'
-    b'Z!BJ`OS)o}lQ^SCNIlmLWJbz)Gag8w)aO5<PSc7K|9WXukk?>wO}Ij#)**7~V!-wM(RF5xY_uvfueA*jQCKFGVY_MZu-'
-    b'4;Vww2K5#<Msgyd0P?|~-'
-    b')`{snFh(yZTZ&l*(L<xYrBgvmu3F4RFw==w8m%?+UJ;$<OapZ>Qn5pkTHRb^FKQYnRSVQJ(iqH!>0VDPf>&IpwnO{lcASBiBa~Tn`~fOoqjHG1'
-    b'Z)|8H=#k+(;fQlc?-Tv8o;4atS$>i?x`A7N|>5EJ*n9KiCwfOV}{IXs8UI_!wa|@pZ@|{K$~XXHTO(L+W@GS-yMmD%B_eCU|I>vD-anmGiRLG+'
-    b');?^>H|`ZQM87!wr)-'
-    b'jAgMp=zekBBYY+zNZgKrxX~ajHXi_cQ2mw%TbRK{UFdoJQZjj@zx>g{1ZUCB6I4YdJ`N9q{BB}Llvo|ki5MQ@u9d2O4g%C3x%PJa|x<TkSg}JH'
-    b'<pREq8a&?dNmMi}E5}Oco-V6G_bb6qE225O+9>Np0x-YWfTX{t;&$GZsaLa>;CgF?iJ8e?v;igsEO~p-'
-    b'ZUkG2hL$~b%Nj6dsCh)0wrj_rsQ|Jp=9Nx_<TWi)JWQ^(KLc)x)$#*K?x*1pAaR8Pv6OPya%ER=IdTqn;`$S>JJ4LRbBGdt-'
-    b'H@I6cDdQxaQ=x9l%vy=lsZc8Rks3X4Y4G?M$2<$+-{k!_-'
-    b'kt~Yj?2=H$Y_Lx4r|rcl0lSIF>U!WysqF(>2Uj<0~sWgtZ6puECpfM$=Ub4Y5UmGu`=QINpO14b}cwQeSwtEZ2drVF(=hzX*rA)75jwujrT?IS'
-    b'gkJ(#&K&~RyCbOH&oFV^}L_2g4?p*>!AsTp=%4bwDT>!xsz%v6*~_&gnK#LJ=#C@L5RQYNC<&odJiEVk<%h-'
-    b'>+#N#22*7hy4u!vCvh%&zFLL&v}J~tvim(x;5boA{<_pI*_&gq@rkJHpI`BNVR_h!j~vj;9(p%68_0lyO@K!3pbc|f1^|}vIsX7NC!7YQ!!K0{'
-    b';i0gB8y*ZET;|@ZYdXTr>0IXjsiGCL^dH=wYFj4^+TcHxy1(}u!eL`oR&W0$>{2OJB*fnU&a2mp;G!zH(Wkv-'
-    b'E9dwt`CIn@!#Yb$l{L|x#z~YtzOf@T5SF27;{}M3R3}_0zQ96HE_<@w4qu=@Fu(>+2Ui^44;w@cs|dAO&gpMB`?i6FrkM93P)-'
-    b'$&&#iz}Io0KVCGaz4%%<mgg+1GO4<A#!t;68W*2Sse$`$PVgUgo^v_o5I_kaqb$!IK(v#w)!p$AN{<~z<ym_pYgg3{^NP@n~P9-NEZL@fB^c3-'
-    b'F;v`FP``|X80`a?Ebfo?40bhQ5cfLj-}-'
-    b'g6pS775hi+Tkl*`dxmpNTSx9T7>;IGKqnial=exFZNhD!Dt`0jL_Ezg7>!k10XJpCzPtT+5Sg<Yr$_9DHe8Ejk;i{xwjky<*KA+V_-UO#4T%%>'
-    b'<Rc^3z*eM&<Z>yu!AQVIguDF1yT=diLI`A%W(F^Az2QgD9#H|JdZ5$DKaVDchwsr1bvHOjapw&QE*Mrn#Wr^@b@(cu`yx@mr#C9Sw&)l+EXqfm'
-    b'T&^+xd<sf)$9iKsnqt?z?&Eb7b(t!LrU{h+$+pupsQo|fP%w7^CuF4X^50!nYxw)>Syk6y8&W|T37iF^?Tc%l9kwc9%!9hoFz|Vj0n)wS_t4sr'
-    b'nEj`E<AFe_pN!-YcC4}e0DwijakPWNhTHqd*4|QQkr>IjKq-'
-    b'*1rl3R%_qsFI|YD8abZ=RLDSdOg>I}s6L&n<l^*9YFd8D*VV7D!Q;x}@O4LL&^s11W`v}$sTPOwA`rH-'
-    b'|A@Cdx`7q;|O%%5WxOaG@yL^Lsk|bsG4&or>h`p?28(37!1@eNHLU86F-j3;kM-Cm$kmL^{Pf>qoa1~)eWR6V4GZX3)$1+j6Yf2e@HDLyRp=0&'
-    b'{w8hJE!EA}oI+=0h;tOqgS@RUvy#j>`gyv^8FVJ2xj`*fP3YYR?gV~E!mZ=q`U-}Vhh-9d*pEC~DWti0D9bcWP+!ldUCsIq?ZXMz;8BG2-'
-    b'516Q{Q$J?~C*AG9&U$>1*I+5=I7Ht8Z-sUSg^>wpdd&_{cIzgM(3FV>dFU@<!Pn}9)yfE|nr?Ub?$k^%eTN4B<loc<=D6+z@(-'
-    b'IUn(VY#DQ3oTy!8XaM3$!o^rfZDP}8Gw9{dASD~5fn(wCBZhDEN8l2e_35YpRv&L*3#mWRk<ZllBL!tK0`0wnTp*>5<bn(4W-'
-    b'M6E_P6zk4Y&l+iPy9?Oy7&6c;w{Tkp@9YIjWr>GaVRU1T+~JMze>U;S=^PNJ7^|ugHR0}8-'
-    b'D|ge5kaJ>X0S8(#t?O4+1*bwnX~Y^Xp+BVZE`1gCrZ|v1ALjXfbaVGg_5*qqZ>U99gp5QF7HkUo>*M1+fLj<Ft?`YYZv@R9{Kyb?*Stu)zV1oa'
-    b'&BE@KH1lbz{r`Akbu@h&!850ozyD?o8GTm(m^C~fywcu=5c%&X$Do<ct@}7a`f;RsS1dgEYJt&4accFsV%{HPtJYLziUD>C{W5T3wj}lX&1MJq'
-    b'Vlg;>qz*6h^xk1>G*Ihx!-b9Z~zu^GW#o5hmV;;NCxNks?2Cxp0-V)GdyRXT52G`@E!6w4I=>s^&^X%i(RQy1im{)OBoEVPNbobY-'
-    b'Rt?Up=J5I>Ik@*{8h7EyGRVOtn2qk&^4KSAFk0iNo_e2nZ@v)qirtxXphKVoK^Ozi^P|6K0@UG--zwFz*tcxQs{pcO*G?hXojM>ixO8X=P0{YZ'
-    b'JwsOZC6P{@J`4q>S`FV_`u(Sck4!nTF|99@Id$7Q<27eIp=9ue^Mols^`sO8KwMN`W|qwZ&SQ1PZ14befEAY_`E$r^_4{kZ8LpHqMrc@0JfGH$'
-    b'l891Dc=B4`-?}h3-FL4+PyyqmM!Nz&0{p`>ujG!|!UMd`m&<e<2E1Q?!|rn@-P<80aks>#s^LU^o#ku)s|P-'
-    b'Y&G(R`>&E$SqZIul%SlyEsCSIdX*>k5_L!u~zg??yH3d%5q$SpKP9NY>-'
-    b'@H#0!!+gUZu1M8Dn=+ucP6vyWXrG21}@#^2R?bhP^O|L2jW0nsvb{Ugn+`|o}(TaQeoHJrz23vz)B+eJe}!&FRbHg9OzY#=0Jez(TkfIJmV@Ah'
-    b'W*4O~T^jqf9$@y`~}J>coYv3Njd!_Ss%2sVY#5`}GzWlvf5=t47^`)o9lT3>`zwj#7t&RPG%L3C_3K0#G_^6{pmv0mYcyhvqqBT1`?BvUQ~GgK'
-    b'wH=ZExRraYLFV+wtKE?GX!<5t{@vdKJt&a$s&FmE<n=%uCr{Yb~^lpl5X4$Kh@fU7SvscT5v3rwE8Z^f&dolOT1gVv2wHSaN;(kMshd%ARwUi1'
-    b'%UIFHNFW<HVSb`6f~Z{_vHiX)|6Qm-%rrk`_tLwhJ60f6dsbItngoS5(xlKTzZL9%tBO(Lxbo&x}4I@At$9n+H(p<4|)=*NEudXV0E-'
-    b'hg4mWpL>4JJfVM3*n=tNrs&b*07%ghu*Xi;m?WaZ@{=G<w3nH8Aivk5o0Zv(ifPwXDK~j0zJFwfB1))GP1yGna-'
-    b'3Det+PKts6N*<qN#jO@p3{xipgGQzkcRrMnG4BsiN86*k1Pse^K)Q$IPXu$L?KB#X8(vQ&72tF364(GeK9qSj-'
-    b';Q%+q94PnlBr0gP;)vgiXiL_QMrSWI#5lP|J|M3B?uO1t28OWdO2WASgbW`6G$D4cQL^Zx!&ng<qor}y)4Dt*U@?~Go@3Fd${|o7bY7)GzEJZ3'
-    b'XSK&{Q$Y@SPq7phz2Olbor654;@IZvFKa6{W!G{U%G@%-t^FbjRY~ewqhmILgU8|Df3XX0m*KHAV@!-=a6h{*NZd@sjft6pO>@g+V<%-'
-    b'U%`W7O%>{n^MF<}`YNU^APzvaF6D8*da!fNLxz8m@VAJli@=QX4-4M;QO4ECC_F9tsb{Tadg1xDKhiT+K_G&Cp>?^%4~#Ix=4>%-'
-    b'5QwLgU_79f7Lk(6fsa>zdf_ZGSQ44`)@40pmAZQZM6pVMnkDTJgRsKBR<l!Xj>x0}VU%@NUd?Y=t41Ce|`6R<h{>WeXVZgazfoqk|ZWo%l%sgB'
-    b'v}oK@QmhLU6rFR9cD46uV$Gqfs;O+Bk&9XsMQVDIuGnEg0npY}UKb}Wn`;2o!((2jjt!i{=la#<-'
-    b'hZBdkKRY5bOwExA2V6MKY2iai*5t`#C8lYz@jid<s+gl^jGl$_{@h!F}0}WY(vn&No0utfb#q{jXm{`M-'
-    b'r<IS(jsC%GS}4Jp3YuF+k@XqJF!?t1h0|<{I0wjc?EHKaaaem`(W|5W^Sj%{%+R@~?Cgek!%7bW%S*SU<3RW2T-yH)%~T-'
-    b'qv2XuNyu`;+=;QAvI*0C6sa<o}ji&<9XK$9Yj4rm>-`z9{LLk~GT2yC2Y1EL!Sf4SBK+MC82JA7x-JxJ=%^a=SDJ)-'
-    b';ZNB<RO<lTB3Ar3T>AnLo_5l3QgCcR@{k%pZT$?JRq2|n>y;bY*=6rm5T7m5NL`A=XPCg(Is<YJq@Xd)!Nr>7bK=OgIF;fp8n}IkJhemyB%egN'
-    b'%8lpR_>a~7{+kb}o=xg3ByYTo)9`}$4uvtkk*$7A?@~M1@L4X+HLF*%JZQ@^ZNhea7k0uiKu;UEGy4dLKP>#1UjSHY2VrGVGx7J#(&(A1kqMly'
-    b'Agy`LY8?t)rl5GGqo9uv^!eleEQx+DQ#-'
-    b'tK^Xs+_nUnnjY6ReH5biJKc>B01f{6TB7uH+%i66#aG0A$1P+ZFG0KTJ<isg94<^h#iC#|86t)YHTK@xjxkhiF<Q_BaNiN@CL<V5)St&;aUv<H'
-    b'8Qxd@7Fhx0X-~N1VmW!zf*mCttm*ZJmV8#)*b(TS86i7Z7rIJ#!?-'
-    b'w9MHGuL2aWp8bceZxh09J$B<L#v&|1<{uw^sXBcR*4fOTXiOFdI4j%|)coJdo3$d38#?V_6249vGFQ?My*Zwl#-'
-    b'r1`I{niiu!2GEFe<c9j;F0sXgWtrf+FHP=8RUP+wfuBBE}si`R~g`sSPL|&L_SCIyFQ@>HxB0eEew=ccST+#XG4|pVKo%vw^n%F0QuP3>kcP3Q'
-    b'!66<TyY&&>!UgIS5@T5d6k7Ohkk8)Ygm&LG@tGPUj>d*hZ~z7Hq37{^=u_Jz445vQFEt%oPfsvRn$AAX~p9MD74mIy<ooytGN!rvduv4Jrxnob'
-    b'Pl*0uZ+j%C**H%S9wE4A2B6&FU@<P?mQUy(FR3^`W`($qQa@cVP#P#7KFV&c)Bb^d6Du$sEpnc4_7VHs$xt6HZnr@x<h<W>Y(-p{-'
-    b'otehsvh09W0sd590W{Mw(p(Zaz%JHU&cnOjUrV7DK}_T1akja+j|2`nLqtcF)2@ckf?bp6nqZZZxZrofBm&!q;h<eRQXc<g9GY|YzNqInkp58M'
-    b'87=a>m<$~ANPiN_hWM$6xr&C}icU@h}S@m8kUX2fHx!Ma7Yjr%#Cubl(Z1Bzj94JwN?vz->MVnB&VV)PskUfp|aD<u~rL%}Zr-'
-    b')fqjMdp;O=CMsMK81X-S;St49Ki5x(BG(V&)R&In)SQrz{Swol(@`#h***sVs%5Y?n6!79N?YdVR&gjTX0Szn`l2DwZ8BoW;5CO=nh(m6T-'
-    b'6pLs4D;EI}AWuV68Xk~F@eZ$7eZG)6p}OQ~VHc*j^sKOAu%G9Myz&3V6PpakO{aX!NkUv?XWXi-'
-    b'T}QpOKP1E<^p2mb25Qv@{?G5)g#6m^ZVo%v*wW>9fUuo~PjymHQX6|wv%4EQhhq%5)CrNHZRm*#(K`LryQ;T!U+fgbGpXCXW!ywB{n^@0~!zyr'
-    b'V}aT{=>$(yTRbwyjKDhI47VDb=~nhk;`z`(*xa`e@luOXMR{B{F{`p#TFJPwE(y{;s4t1UzaC3(``cW=lA@%|H;uJ6pIdBv%dTTsb&NKdvSMgD'
-    b'v%UQl{&ZcbrlHQtdvF_fbl9}@JcKz^t@ivlV<2J`F@w1GRJP*6K`4$miNo}VW{b(|Y;M?a~FovtZPk7Oj-'
-    b'P2QI&n~m|@MqjL<GPl*cu|zL@Z3;Wk)>^W{-{;&}kFST@&^q0A<F32nsS{UT*VpLTzDRO#Ea3>uH%>h8hXpd8n?fqg-'
-    b'=f)ND$+(!s=5F<5gK;6AYA}NB7s|4huxwLz*#T@I}h)b5p4nvZ;wRlCSYc>>Mb^Jh^HdjM3I-'
-    b'4iUvYGOU+OGhg7Z>o$`{($p9*Miu6OqQfi2F$g1n}pnvGY9zwmW4Isxx$S9;krG^H?L@=xrbN9NR!D%J9(a#d`tW?5HytvC7g}>8F*pwV!a5GJ'
-    b'>Wr6492-mIgRKY{A3tI-PM<@|>-'
-    b'zIQu+EmiTfOJyK>iI#;G?_rT?tnE%f@~2}%ZJgFa6MJ8Ck}0RTz^)5gg&QZ>_Rpq#(pVLKJF?}LMD@n&oj<ju5;>lQvq1%ifpA!hP<jy1y2S#n'
-    b'a<HKlp>YB`RQAZujT_I4rmbm+9PP_4ws1Qy2`Is9JQ%Zj6Iui=A+$|95QMM9%M+tX(R=*a!b(+VJS$MJ*bAIp^DCpjFgXg-'
-    b'J&ncOjgCBk_Aq06Vju_s}+rQ4Z9v8s(8&iCfez$cpVz?ab28%_!bg0eJMEo#_G<}OYzNG#Qck%&r;Hx)RL?|F);)A`pWWzD8X?uVRS2@rp!(pu'
-    b'4X0;RiA3K#pj7Kf|G-rxKICN<)<)c)8i{1C}MEpt(N!Mhbsp`n?V*z-Mi2y7%OUn>9k?WSw?a03A-'
-    b'0;v7Ck7rjf93D{U1eym4yWVQ3w6S6c}G;zy-'
-    b'72p;vxspzsXH`dH_lHZtzQ!hXy6AVf98bA?zPq}d32=(QyM^y8D{l`R04$eO(SNTYCUmQ<3L6=H?C;FDK4L`PlCEukH;M7&>bzUw+y8H<S5OB0'
-    b'g!Q!H<0CE@5qW+HGt+@1+$rC!v5wZrsRyVb%>It#DAAoRww-knep$bof8qnd_;FzTnx0(RNJSG<MRnEz`Ttca3Kxe6j!t?UXF<_CFZMd?1{iN;'
-    b'q)4RQjGFx6^mcc<kG`%0_vgnMTX`dazy~t6olZ>Nem4zL@R(|i7IXFDSMea#63~QKuHuH+n>$9_=Fx2d+$m(3?OPxw#HE_E`bT^K*8^T6dqlLC'
-    b'2ZdXh^Q%Ao?xS9tj_D<h!8?z7=7Tj6n4X=0}Pxvye!Y%mMcY(O?n4h2h$Hhn1872M%Y7j)+S)E&}&xQ{k6H^1;Nrr$wZPVdWylvVwr<ySdUiHV'
-    b'cG~9qb)re~Eo{N4#<@@Lju`0PU3=(RZT#3FJjO`!^;)ArTr_o<R8yPS9!Lsapd@|@MT<Y?misUxad0u<6))97jj80KZ+qPu+&~iM}C62bIIsT-'
-    b'chbg90k02)W{bCcde-'
-    b'*_}{dhg)QX<m&cTs~97HFx<@)f9+kW>LMdW!lW^{Tjrwq6jDy4tBKx*q;BWY+M+=&xylRv9*$D9<E^1NAJ?gC(%`$5y6`)`~Z_Z1&}PpmWUFmy'
-    b'^zj)_@N*WevilhK7uS7j8Bic24A{X%^BJJRl`qc?<ZXL{uZ!l-'
-    b'|hbvi(@o69ZOH9wp~VdJy0?Q1l^d{l9FzvmAG2P~Ip)l7OU0=7au>%&g~WSuM}M(To;f1{XoQ9!0nTMSdx#$tX4tcXZ2PUws2h^XkF}7>~mO_|'
-    b'z(i(n@RpPRy`-XnLYA`}#a3H@_XOI<8;0T-T}Vf>)#C-FSQ>jlrU|*7ol@l**8Wd)e>CGugbD(&AAoc1jaob!Hwia>JV%d|Y8NPJ&B2nSMj5-'
-    b'F`w<2NS)f-'
-    b'F5C+Oqv+BAiMHFcz*@uQ(GK>660&xX(9=MT_WX<9$0H#(O}a_`geuRABX^uJ8pu0T#B6(b!Xe$gk!a>K73gm6I#PbiZwe%QRi0IAg9Q1x(Ix_z'
-    b'OOwJFiRGMigy;ppy(Efi{NKz)i<Rn*obtP?TeOXcjw-%<Qe>p)sVl?jaW@y@rVW&<Q(%$@5AxX*tU><zF-'
-    b'{P%lEuT;TC~r@#zASR@6jFOu(5^btQslx|4OJa>bTT<O$BIPl8Vuz;*KUcn&1zR&;xO2&WkAD+wDMPQ4-'
-    b'w5qYPnU=ScsgxLut>%HxPMa>9yTQVVi^m=L9j7mjzaqgVVYuw*EJA8TF0wCi30TW4dWv=p&^#IZ+8NPW6I65kkfKl;U3@ycZBjp2pWgT;z?@d#'
-    b'G6Jq;u?80C0?b|uuXEr$*(0;-^!HDidvMCsvx%|uhYd{LWXK64mHb0sL?nxnwnfn8P(C7wbHzrCWe(ze-lZ;HLsfh)OOZAbcN=)}Ns-bTW$_Nk'
-    b'$jr&3e@6>2E%(<(Aht=eA{{eAooc*N__|>xvr4a+48=Dk3P+otuIb8mfwMuifG;Zv1;(ebj6d1%&v|Y?)NU3bMnoh5-#eI4r)0*v)P?so#<R)-'
-    b'zb|i=j?D#(;D=lr>=AY3~@*sVAdt>-Q095i3#&si8|FEU~H*4}m-'
-    b'>>&n^5Ab=yLQLA7x}Gb&>^f`EH0^?cPKhW_ri^Yjn%2g)wDOcjblvwx7qo+3PfIv74K@<84BF!^{pe*Gs9?U#9Q13(3>*K{!*=lTM4rI;IaSU4'
-    b'D(%T7wat!y1QFj01v54ado9bc@Wmjo&NQd8(qoQ>F%@a$4}AI#YXnc%C=Y{0C(q_-!0<3zVP=T8|6l$I$QEkWBR;aRD){uC-slJ?Mmu}TI7L};'
-    b'xy}%r#MoW<H9C-'
-    b'@)Wap&GKV|S39v~310gb2!o=Dl{OL~cyx=WYHVdUAyYJJ+_qw)@H@2m^ob{uL(i|?7UFMLrE+Q%Ja%q(UVY4%vSeon!3tq|b97OQv;Av^CM*#L'
-    b'+~H8Yj~&-(#hj;4M+s%Yo`v!_!W9YxsQd4ynD8YfcL$fvH#T6R^doo-'
-    b'%JOhMS8Zcd+YRbfS@+54;P6HVk(ISMjb(kO0W&=asso}l92Q+Z?2&q|;zi{>tRGJ=K5jBP?+HnL^7VFNKb+mYuz)uSoLT#ng&GTulB{7)YSYV$'
-    b'cFGKaC6|7{*QOK6pJ((lJlmfTDV%I>6Vl9tck<pB#yZna2OIwuw=0#(w0I@u<T{M;&o(eM=aXL@xM~U+ab^CiVN$|b1G*EWE>^7^o+#yzYoD4Q'
-    b')X(2o#7xKar$bLQ0{#r9b3s%W-%vufvm$fa^eD0slA^W6PJ34o(3aDk@>Aq_>||HSnl9B#-Z8EC`2X*M4h-'
-    b'Gck`lh#^l+c!K)yEGm^q^>&ttCz%MytEfN)P745Rjm4+2CX9w7{59Z9IBGaXgG+E5+38%**_=oZ*M2Z3_ucH3^vyl{zexFD3GKY=PJG^~aSRXH'
-    b'vAw>{<~tLC#@nV&5?_NZ`fI03qyJyUzBhEK@&ct9}EOZ)gRL?iHyIb|KN=jIFVGe=oSwO~u#FR`22<OSw3VLGh|Ap_B>dDul`RQ!_ZLOZGGl(&'
-    b'guQdweDPJS9<19a}xA(3EprudkcAls>z1$#I8FJ?($kD0gJSBe$2ltJG-'
-    b'Q>f{j{~Ls|!;evc^)=r;aSLh6O?{Ey`ws5o6Y9k3Fw|6yCN1id%{$9$t|q+5)BTl`1SXtqr+Sv}7B>1Z!RLhjS%S#Aw|&T7Gb@d*N@}FwmJGvy'
-    b'>#M+Fv?}@EK-4Y2l-A<WM>&-cshtv#^pXYoV;d0kv@G=G5)VMfT>S#@$nAg%rU+Q;x>+|8Yh7SoL~a7-AP-'
-    b'O}+|Qtd<G)x^edZxG{=8@PU~2TI18E#z@~&uACRREOL_#hMxxSG!4(%2IR=mr-'
-    b'v?v9{G+y6=bOWvVS7#N`>F0*i1|G2BYTKvyVJ+#!+|Q=`sx4CM7x6ujjsEAQc$PskIt4DmtI|uaeAex~x5Yyj+(8sB#94E>fYXtgG4iL*A4%If'
-    b'iQ#@X3Yv9D^=t6RVG?OPeC*H0>0Wv$+?4zuAO>ArFwQtkSedHUxpjg?_2GFWq&QGh68<vLQ$aR?KBm%$;MvU7n)R4Tc<Gon*eIIU9Rv1PZgMqq'
-    b'GPsbPwk>h5dCFL}3sJR=rpi2hl8^IOJ-'
-    b'|Y^w>$}xNZR=F5_TJRji3kuR7n>qFamftJmk^os#bWmZw7S<4Q2V;2l?^s4=L0#xGdl%@h}9WhNdJ&>9mjm5g#U!Ubgz*cSA{A_1Nn`XVpa)%l'
-    b'|IXm5`L(8U0aD7(3Xp1n8-'
-    b'@9_h)P%Wo2tYLxsC;~``4tAMv_Mx4AF=9VK|%n3dS_&<fM`^oFQOL}+14S$)*qv(S1fL#R#t0APA%(Ojj8{XHUP}d90`1uxGWuafl#myd>i`Oa'
-    b')KobQx<F73}!`F33A8~xs128~GL&1d?$j7QfLXiRg2y(m{RYnAjbDJ;Z`50(M)hAvHHquJd9#J5OMY8%PO41_h9d3CV5q0}`RQK2rb=6rSE@79'
-    b'x8<}j5|0L!scf(0ab0SJvd|J*i&1plxKyuv`Fl-TGUq<LOgSVEDysYt}vFZ?W^U|RLxKAnv>7?8Ny4Xk#L!E6+44ZnkUuTrhw#6h8j8eM_)%q{'
-    b'zYiO-k>m4LhRn;Z8Fae;%k&#LRZ_ifk+tpEmYMkIcPimbX9_PCo&St8GFaGZ*R1h13hhsF>&Y^)OTq}=TNb-'
-    b'2Bx8aeKI{)3<bdEa$oPDv@Yw1nprrQ3sbsD2hIg?V_cFt#SBgH$NB6I#a<O=Uv6zOKZ>715v;KdLhh>s=|c#%-'
-    b'NLlEa|d0(;z*40U|%6mGVbis_KTQM+J{h#bd^Z`BZPwz5qyoZM5#rtV|oLTFjbV^vcs^DX)fCC3ifVD$sLHx#N!kbV_l=v|t{gO7^0RfP$To9#'
-    b'|>EByqudL${s;V(T1yqA9RLoz2qj0hbg=gyaY$!UO9$b*yreXyD)ks#;qk`wE$qGwYaL=Z3i;=4H%TzlUF_M3oq_yb>WtAAK2@qA=Q~i@I`0(a'
-    b'g!42!{7fBolyLuj$9k~S5v~LaD2c6xP_#Pd+RWTqi9ka+oaMzM%3?MQUoTAPK*b&&m{7oH42ft#p``EQZLVbXn0o96S;HAJAF9MyqV;2KavcF4'
-    b'Z^eTvS)~%xVCZ{$p(^jO=T44OvWHywy%MtE9OM3tNqAg?JYRJrlAF9^wZz6KP^Z_nvPS7hl;7wCJW|C}DD05VR_)K+W;yv7L<19|$p5Jmllln3'
-    b'1WB!ARZya%)&{T8I5vS3AB3lS3=<n-z*Sfx=`I~sN0(}woC>D<{pr>KbCkCJ(X1{}Qbp(tQA#6X=Ih~2%@{C%c7sIy9M88)Hboit__-'
-    b'2~V|M)IvT?NY#Oz7Yq{?nH*jmIyE-'
-    b'<{aCACs1Sn&w(AD!GH?Q79UzjSq^7_^M%s>JjU9hNVZ8wWn9ewP>DlSjL&lk^NKxqo|c2$)&|bUz8SP3U)1fnE~M&nheDXy_1>kFWO?3#Xn;;?'
-    b'xPE>P>{;i)t*8pd?zhe%{V*kNYv+-'
-    b'LpX1+7xxm8OCNMFcX0USI*_@H1Vy;q(@!%ca&9HI+bw*D^3v30M}t^y%U0gaY%Jd`d^t3apQ^PUQ}Ex@{$ps}!W6p)aY(7Yw-'
-    b's&%)ym$^=>2q$Brgvp1C)5WK18TC(S>IgIEIfNzQajYa_O=mr!<HGG_&cH9;awzkDF?JAx=r#DGamHYp@;|L>PBvw*20o_~!lUQ!oE|XDRda*_'
-    b'l2%pmCQ}s6D^ODit|IpJ<_rP*m%0=KkIqb(npcJ#c?(fhVDn?aU%}$d{k`j-1u=(k=Ld?N3-'
-    b'5?VcFhe=G*FA;k5PL~)_bb#hu$Sw@R2>Gf92>2s3Z*S`PPGxKR)e)Lk?>kRo0NQA6!kAmU}N$q8|TZC7ike?cD;Sb_LWv7JCA?grQF;)_DbVDI'
-    b'~=`wF6yB~rG{qjLH%IAY&a$8DTv>odPFCPjG1(Onnn5~>ZQq<tp678q?Ecno_;h-'
-    b'nbraKLZY7cRSpc3|nk$$=h`gwe_<cN{23;OUQ6a2!_phu&+Ge<OjF4VxK7-'
-    b'UmZ+QYk1{?Z)$A3f<h*>b?N9z${3_AHytAFe%gNYXfb)Bpu`+^!TexT<2cB=;DofrA*PhxM8Dx$-WTa3&goe!5LK<p$`L-'
-    b'aR}2@L3`1Y5>@$Oq2w%b>i9n=?{E4pZd=@-'
-    b'=In8hV*Hq4)GV@y7`PnzFkU1gqUm7Bu0^TN1WA!bW(;b#On<}){W0XZBO$?cG_HmhGr8Kyh+q`{0XsrA#ew${I#El!6vqTGNsM;?U~WiRztqvc'
-    b'O;LX1rU%!R}=-BZHvwd=S=<lb^xf4m<5{|=QMwOxX2-H%P4AVk4V<742dy7P}K-{54yl^dq^ALXv-bFVzQDRlq)u3#;%mL)4j??M@K*E=n98}k'
-    b'l3k=UG}}I1Z^$j!zO)_TO6B+ZYdnE<I~&Ay5<L4kw~1o7OWZ3aZ&pzaDmxzCJ8u*w~F4|IOj;{v#CGa<eiFEV-'
-    b'n7mN^;27oTrS>SXDtYSl*eu1t8Y~_^Nie0DYm@3dRN5dseja{BCs`JhP_m5xfTC)4MibGyvHVg6wDW5I<7Zv-KrrfH1NZBSEi|M7FT{((y{uH*'
-    b'8U@7ie8$am=`@8;aWztxjRijO;rIAR0gq66(nq{TiA0>M}EEP}B5Qmd&Lt-'
-    b'~zTC!@wKus9Z7rB5opq>Q%zY)2EJc9CCfJiNBOYaxXx8v>)%2*N^@K!F(BTU?9P6n8Q-mg%q3*Ek+UZ8x`QFFG5(2If#pB3Lo-'
-    b'l<$lqIf<h~f?0>Teh>dTuc{>d0s%uQV@%Dvh*x~ae)Env6pWb8#V6@-'
-    b'Am$Snzc&RWRG^sj1K)UI59DhhMoV`3S^?mPaUq!!OyK8ssoWrfnj>Kcr4Gy|zci}dDV<lvV>{Y|F#bq5&X~JCe1eUM^`qi5-'
-    b'k}L<;Ky@ThZWU!Ew(kMqedGQ;`6&Q!SA~8aoG{GnJ|LSeLwAprAVo;U{;@O;p+HnNLZ8jsh)A8z9=47R+MSa*yBoq=W7&H1dlA(@-'
-    b'3E3&;m3<1*jy8O5UCn-dGch+4g(vK2?=tz>xRpQv_{j1XkEDFND!u?5ebli4vEUzJ?>L*^;M_jRzYShr>0F|clN2XM%R20!5eit1=7sXH<!ftn'
-    b'=3TtfFos8zkqQ$lg?~+PaOTFr`ub428K;=d+Y9Le4e?ar((Qr8>)g-'
-    b'qWHNy*i7OLh?+*SQOzCtZPx3^!vZBoI`f!?I?UTL`RBjB9@}p@4BE=4!Su!Gq3Z=|rk#D7PGYsdj;)qAdWly!-'
-    b'QQTvrar1mDyM;!P*eBF%9zhimdt*tnWZxx&bll|>Ie5icgQ}t$ef3c@!_|P;4TYUlMy6KaUCtvF~4|c4Lcu#tH19@50unl<Ah&A@~mqU{V^aZL'
-    b'YE-EX69;%=Y_I^xECO@5Y2<;M5J3KcDQ;@JHiGH<xH%IGg_})rC=ll=&zkga=#iG>0PmdILAk?mD}F8C~02dhrh#%;X}wpms1}5FOK0u?s~{U5'
-    b'rtpSaFUX3hhTofae`Z^N(jEXMQ$+Fjpc5w&O@&nU=!4RyemWuw!<wd$3m)jay6Sz)|OB&h9*e&2V~U%WYLM{HveVK;;Tavq%gg8wgk(VWD{|D!'
-    b'sOTtsV@qe>D?B|Ah|iJ9IqK0sXWP~O}}UlmxmZnu33T(l?enB{uC4iuf8vEUqfMf;+xwv7W3TicW(OJS3vx;r@4Od3%J@|_nFFy84pNVbrU%+w'
-    b'e$QB<hX80Y(50|sxd#3$sEo!6Ska(1o_Ea<>4$yCYq(}Jz(_wlsKV7@1&Dq+vfSL<*{;wZ_eFEy1+G>I(mds9I%-v+v@EynKYbVf9T3D-'
-    b'@_e})#4)o>MR=-0c&|wXPSdwj}Cb-wFQhmU)ZEl&c{8nsxJiX5^13Cl`D95sj<RB7vY)kexOflCmb^qNfavHu1+KT0Jh+9mV6(E9Xk65?TNxP?'
-    b'{-'
-    b'=>;J34Q&>Z=h9YeL`szaU1JH^+3ETH{ZI%EXIq@#RTi(Q*zK>8OC==Fz*HHx2_ZS@fb2Dg``F_flj1725!7powLm^+0{Gw5^FwA8Ihi9G5bYf}'
-    b'o0H^SLC@1Rj-Wqo@leD*mQ<uVw!MOuLq7GE8p#BTId!^^X+4ICJ+K=d-9TxQFd-=$-'
-    b'3N3$Y{*BPBjX0yb+s?Yu@J<ngDRngbb!S7V6e9hdJ(^JZV2lT;ngQ3Wp#U;*jOsF;#1QUA;4~w0bZvHz`s4G}Up8_fvIF@cl%gUT^ad<VI!R8q'
-    b'^U|nR$59^Z(6bRE6m=i%`n#<`s##a#*wTEc7XljG&n9Q>-'
-    b'5~03Q>*mkD<uDn@$9&e?F9BoD@>ljfxlK7k;98=w|Ck%P2ywM)s?~q~v3YC5FMJDe*Zc8V0<|;EDXff(4j@PG>3P}r#?^H(cU6S!3x5?to0eSM'
-    b'{}V@ypwjo*y_8Ny2;~l<d6mz9;w$x-4+gb<tcrW#+%vV=(qGdvW3|`{Mh8=0<@NRG)imCUx(c=iB<*ksfA-'
-    b'5{AJaJl?^DTm)|RRXMUc%jt_Ns7?dcNlCxT;LzykkVjj68#>Zn)mTYQdOyI$@^x2g0zo{SB3@ewj#5E>m2nlc9B`#Ni#l)-'
-    b'jjb`Et(UZ>+C(|_BeLt5VUz_D^#48u7aXrpJv_<9P4@2^97xN+UfhY|rG==%H*ZRQ3FJYboCxtB-'
-    b'Q8tVMko`BV`0C@NunQLA~QP)Lav}DB(waxFfrZI}9t#sN;2{`Kfy=@lT(h9kDUKQK$>xwF8l<$-CswBvYk1gE9A@R-'
-    b'S7wC_zIVRtdsaivlg1uVj%|)U+?1fl^E&w=U-+-'
-    b'?Zaa!&PN1^;CfR3H>W9Y2XiCvj{^h=RQNk|@Ru_c#ia2&HA(Rp17UW>LrFI&2XrCH7psUQ{9x5PUrM^GqAaawHhL_01mo0;KAara=(QM2J&Sl_'
-    b'YWV~t8C@FY8dg^_Cchp;2-'
-    b'YW5^UyeVtVQ8=H@uQ=<LN=_b)Wwv^Nb^Otb#o+X)g`w}vA<WWgS!z2u8_Ot%N<50JRw~F>o`Nvapgqj?duf?=z;(N%g<nThyt8Ho&V`Z?nMT+I'
-    b'#5>Jb6ZwVpi|%wUk6$`9Xo`rVRssume5bFH69-L~tHz0Ckfpn;@ftLL2f}<t0g?cOy?zm-'
-    b'27enzoYgM|f7~w7tn`^Nbw}73e_<7(7qnom<9jTijf@`iD!?O&F0aBLY-EGzY?><OQK2BiOeZnRyinpx+I<I^BHW%fGM{#!i8M#PV$?sAUk){Y'
-    b'GSZPV?5SGy(@XE7+kr#3#&p>QlEk+K75hbdRJF=?TdxyiYzC1i7{C9)-'
-    b'Z!scFmYuHxJwjprHPRQfitI`w4pVVRV;G+R2=*jKJd%v#HvOTPKl1W=yH6I#?v%GlZWCglXxgQ<aXuZ&1{}AN!ZW@7oIUeTEl<bHWcVucM1YKk'
-    b'(3xY(;pBH-g5|r3c+t`oY0i~1qU72l`=TUBZb6a-eajc2YGH@src-3_!j%t)=o-'
-    b')6kDihNXf&<ezBqq08;%S*y`2R!G9!`aZ0J%u|WKeW|n2C@Wg<aw2kW>^XcaEN(5Jm1tBq<HK%j2l>&aF{6*UaCuLiuZ_MHqXf3vO!aR-'
-    b'%=kK>NB~uY)J|;R32^Fz~)?%TT?epit;7tlw8=Wd!SKP~%m|;JIm8$+KdIGPzZC3RWji=Ee97`b(9_hTIQf;4RR2-)Zm<i%}r%qK{-'
-    b'4ch=(FJjVY$4!ri+l4uW3o}XO@uEU`%aI_b^^@k0a+*dSBA@{aT5%&e7n+t*0zHW5+o93wouvEIb3*Imkl`_xuf`7md%=Y#FW~Mh@bp#Hw2+39'
-    b'{dxc`bOFpYJu`s@xcW`bwsD3*r9JDmNK1+!mgbGq^N(i8=yvFzv)lCbR_aSuXfW!<KNUQ<F-z<jT7vq-'
-    b'0F1nQ7DB(1v*4!8TXcxj<e$np6_ZIDj2yhOmw996fQ`oc>~@-Mac}Y5eoepGgBZfpnUnTQx*ohOQwvHIdM@(D-'
-    b'onBtCP3t^{5N`*fM5nUNm>&Q9n!en1roc$bZ#TKao!NBTrJ4y$SBje2g1-Q@ZpASKqpn%?)#b5sV8j2)?5ULvm&>jsZrlytfRm-'
-    b'I<_R@#FlxT$=LNye%_(cI{YdA<3Q_mR5eT=KD2K*$Dn#g4tK1m_$>*_6+aezUG1n$Bew02un_jwe_Bb<7d+?G2nYfJcnDE{7^~(<Lp_!@EZY#|'
-    b'FhSQh@NwLcT5+9FjDb@s+|n^N8BjMb7lDO)8`s!is7ZQJ?0ejif6Xn-'
-    b't_Pl$5GG>@@7bd8R9~#jW>KM`*+*h26u7%{OxL`aC&CUDd$l}=3jpKo$m)TPp?x#5Z>z|+83Zc^<Cw&eOu^W(pLf*D45gmV#?2Lb-VEo5J=#_A'
-    b'8*{u_G-h*R%SdM%r$2vHJNEv$VLs$J8Ki8IvaOyKvc=NrC7Ya2?bDQ^Sk)CwjC-'
-    b't9zAzp$%Nm`QI5mOYR|HBc%G5FqyY*1^j<U2aue^K1p=E<FYf;pPbhUbD3J)pK6KPUBU`1Qzoo^?v+G9x(-0v}IB@383G>KA@-'
-    b'2Oe##UY4phG?@9>Mh9o<Xd@F}IqbnUxkB*XcK*_j%SQpTcdV@kYfl$X84+!=>?>1-M+|y@--'
-    b'<xW;Y#9n%B3(Xzh~iE|WCt5j>^iFCm$K}~wFUBDFQoP5TD2g!78$yKDBTKybAv54|L+9Ruj(#`MbuUPh2Rp1xfdS28Igv=W_Ss|TLi0Y-'
-    b';WBmIdM`IrMPW)&C=K{Eo)DD7e0uJkmP+?1#G8wjXG%yx*jJvxmg_1V{9yWfji#44agTTW2ewdGr(4Qj*dx4^lcHSNDi4fnq_%+*AtUxwyN2AT'
-    b'!gbIogqd@{RU&knx!(H_4>8a2HqAixfcxgpuYlz{79`|E^r?W9Ps*~xW$t3^XGHspR|1HOGssE)as9=t01!>uvk`?+zyOGD)z-'
-    b'%P(7RvTP*#A@A+l6p|Zp%jM53$uuUXVjQCESHMdBECm$|$Vt=?8+65`7)7(29)E9bQ3UQS~7Yd30~K#+=PvxyyIytpulPTybcFQte;v^&ccj-'
-    b'b4+p(Hvkp9Lg=rJT8P$S&3x<U}9P<4ijC9bfu=&#8C3ghWnF%{xYIYyWgTIJk1W+*CtXAG6*D6V;HDDu(2^EDvT*mLY*^@hT)8*G3#;Dn|NM}S'
-    b'xg!6_Bie)y7Rg#!(92q?!{+GAXZd$Im8?_x_y6AinkaIxs<sp?XB8nU!Rhv?vP^i_>v%j<#;`r_GQwAjD%{ON!I&N^3HR1>H{uLrcJ+}<N}Ijh'
-    b'=?~bCD>+AVJ|c;f4dJUWDK8-8H!!Bw)@M(>~Ju)@A~Uj0cEK>QJ3<AA;noB4h!bRqIz|pArxn`?-'
-    b'ANy*9=6Di3?ZQ6hKc6Y*3}Tremab3c&1zsd)yj?EqnfBay(?us`-H-'
-    b'bGF5;JcXlMJwKehKJ`BMkLd{d0%UmkaQY6t@F8#_+O@oIHULHXaxgM$Ll1cF^=3FDJyOyFLqH+2Z>TLv4qJI*}%4VPmTLSZER>3JKM{x@l_-'
-    b'?7itIqZ;kXs_~jTy8Ts#UNZu%Uk)!dxiBx`Ff%$|$x16-^OH@3!mIxKuJ<->D1*R%uBJT2>()MT=qgK@idP7Lf<7-'
-    b'_C7@_wRa(JE$K%jPdJKD9!d^|lcnx&)}j>|%GRi8_t!7(<;dxJW-Xa_vy)IkX_TH4Ew*hi{w!=Zx=?eOU6k~?|S&d*MUSc9KxBo<+TpLUe94FX'
-    b'yy2x-o7bdDy%d?J@hIRq>!8uTARl|gnuA9V;_+2TEz2+ZVyFG!H;^4wdRv(nWp-xixaB{U1CuT5>m^D8A2%fpY@?F;zjz8bi!Xe*D^JIXprBN!'
-    b'rAMYmQE0+jF40Vdz>7jBu|f2a7<@$+8No$_Sq+-jtCGy-'
-    b'@ab6maaX#`6`^}F9|+SnC%?qCG?Zpp}zh3V_d=dHRHw+sSEEO;CoTdErP9M&Sh)08#ruxP}~5n(TW(tv6tfnF4}cXC46&<*I2Srm22#W{)Kdq`'
-    b'W&f9cGfM%zfcCVZNoNhgyfznH)E<@n$0Hcm&FdJG+G%}r>M^>HYMPw42|R)l^Vd3*DP-{ea_jOkUXYG(KG$tvdG1>saBHmCtHi;K;%H-'
-    b'NjI%FtEncsvONfQ6%oqHFs#nUQI|S+#>T<oe8U|G}Kyj9we<QL)6$8GNkqdgf?sPX-NTvAx61dmZ!zgaJlglz)J$Roh}?Q3F@;!I1c{O4#%Q_V'
-    b'#x_4$Z8Cv{s$I0M~k9f0l97SeVHF6T?=72XLX2o(9sDoRL5Cxj@NFo5Ps6^TkLu>aL>gk&$Hqku|1anrQ~XOGD4}V2vB<Je%k%!rPBb^I196>#'
-    b'O|A7B8Mbw9z$6et4isS~--1Yxk{Nm>a*&I4L^5rz#k>g<-'
-    b'PXBo8GH#XGO7|MOxkv$#E)AV(*xbjWNHG4lemrkg3EmD8nT0Fo}Pyj_Lid6^SJYU44whE<_YneFEw7tYLDcg5yskX{x6n^n4dDWa^!pG<Y^y@0'
-    b'x*CbE1PZ)<%!KUN(l<a_>BgROY;oB;Rk!mEFG<ozKST0qd(B{zh+qf%iArrd;xeL{3hWmLC|BCNJ>Q*2DLV9^!wwLO|T__H5vo*?V~{p6A1_Uk'
-    b'p&#V($g8xgrahzo0%n7DDG&*3|Id*?&s_xBfn%xNsyiDhgI+A}CtIu6;B;cLMR+rP<j{?VsvgsFo!g#gFc=CyOv^=wJo$GDcJ0qwBEvgZWa#-'
-    b'!=Z?x=BhP!TixJDYdry@$Sg<LT$CHj4L7k<Vt2NZ%N)Y+SazKj4cW*E92WyO922Q_-yIBeE$-'
-    b'jz%!3N`bp3>LvIx9R7~Q*+aB<Ck9laAv>7Q9gu;TwxaZOaTVqyz3<bR!SS#7XWhxeV;QIAikHT4<*T(>sYtHn?SdC#p@j~<;v=}6ZQy~XhCcHc'
-    b'X}|{lZn^A6cXdX+{wk1m7^uo~`i@ZS%FX~{FDuK{TSo3gXg(=``L`?!Xi6CXYnUfCORdr~0GvA(c%gzGMo_V_b!M(dd2u?hdluWQVehAzMkYpX'
-    b'9WVAqud$OlH62AJ7&OmG2@xHEY<bI~pd~@N1}UoJW8A%Jn-BOa;n3bK1DxfX<5(NUX9&h+>B+_u@BBx3dryP$Gms+gCy5TNljuA=8SKst7{}sZ'
-    b'wofZYRWA)se+TI0#*yDSuYfkrzc=x$shQDFm%dD5#Uv%i{o#`whYR0+y=P%J#8jPaJHjQn_%L5u&ULGI;bO=I1@$MU^=>dIy^L)x0gk7*z)!hc'
-    b'QgY@l-z%Ho=cvSb%LvZq0byM26Jy^{bAVdj0=r2)rdy(e%MDZ`#L+?6za9x5oz+=5Q96XLhzV}QDU_fdX-DiZ<(zc(SjfX7eKqcOwQHlEm1B@('
-    b'^d<w>a@3rHP<xZ!8|t7uOM;YopMr8T-'
-    b'Vx@zmkCN)0}q2+%v+~s$gEDN$sq83hmuwP|JhPLfe(VrW19m}7?Ed^ZDq}t`cgOl0Ilv5ad2AH35S+@#%j7)tz-LR%&HUb6*AzDtubZMlX2Iy4'
-    b'nUw1BZm=<G9<v6!*r@Jd13Cbv~@d^Rfl|3Jz-'
-    b'a6YHSt09g7sp6vc!r3x!m7?HPY>`&<UKWrpkj0{2OGb<^cA1ZrcaDAnnWABcF2`Sw*W|I#Y!R-'
-    b'ZMf)7)A^1S*+}JFczqYkVX~lqy2TInX(w_?<BCOH>q&jnz<<lZ9-'
-    b'uboc=g%qTEOgdDBxY=}A6$o^%W_L(Uap{*sFZ8KPAY)O8?e&;NLi;lT@h@JTK2ZeY16g$h&C#2P=;_fm~MXhCZnI~;pw2rV23g)L_ww^bf1t1L'
-    b'o>Gn*!@4U7a-hUwFF}!Lf7Zu+%@s7B<Hoi<&bM5vXH*;)OOj#oi6jH#2m7--qcRzT{tRRL|7S?Ke5?IYn%?8H}j&igi6oEHU-cx;RLyg%<!s^+'
-    b'a60sBHGU!RVuj(4g?Dkd16}VsvgbcGT0{-lSf&ECP&9ILrQY|x7Gcb=UafsXbAtogh!1Z`eDc4UR2OH%NeD;JEaK45hkBjDQt(M&*(?O(#>TT-'
-    b'!5)k+HDJW3=bK<6*Oxad<)TD=wVepL?UZw-NxVa8{p?04j#s3kO2emIKadyx+G$V=nncP}(`j|QzC276cam$obdDtJTMTRv<BQcE~L?f?dih~!'
-    b'f?K&|Kat|{ky8#Cjd#32qNd*te%5Pxao-d>Hao+7ou-qa*>y6I@<$x4Ou0?-sntU7vS{#1m-'
-    b'Hj#~k385=(Q#Ry*(stuDJFTQ90dGp{h#5Qnpq?B#I(U|;eaiyp;E6!#!Yjt@$QCm!DrNU<?M(POvG6uD|WaHUGR{I-'
-    b'ydbQ@ok6q>M7}}r7wbLu~%S>;Y2p|d6sNEc`juzR}8SRQ8AjZjo=HONpT7xKz_Z5*TWF-'
-    b'74HZ=o^`Jy@~<tsXWg*otktG)D^!!Q1T>1udxH+h?wiPh!{~b)hZhM1v+bvqtXu~?k{;sfc^L&dNZy@iqOrdDJB`M3me|^Ws+7+lqZeP|T6xzK'
-    b'o0E6-h=y7a_F8?CUEP0HP1|ZXiNa4=mqk&N@={m6%IMc-w9Z<t1;U(BCo-Auy=~(fM3kPWv%)X!9YJcb{eJ>1Dd;>%JH`CO!Un)7!nJ-'
-    b'5FX^wiyp}L!-|}0`3rR}`r=|mu=5fOx;)(5ws(IcYL4y$b8)f5Sb(IX(ZNGnZ<2&<9Ghdx2`%Z4->j1c_7T)GHv9+Tsb9IZm-'
-    b'#Ii6H_o79_&*=Rwk-jnv6;S3L>KI{dA)lNuEb~e^(1TMEG|nrn7=y6f)7LDKqjZcq#mbc8&BiHppC3j4P~mK+s)Psn!6XMqE-'
-    b'g3eTAcw<z^{w6|0CH!u#WlZoP{A)^ILM-'
-    b'UMpC_BUcD(fQYr!+cc(?7y{p5X})S%HI4P$MF3I1`)?lPHMlW8ZB&Sq5gk;vPu6xnhRul#QGdG_>?H#YdoBl-jWeA>E#_(>A)vq1vQkYcIVT@p'
-    b'jlYUu;rz7boMxA7S>&ZLkg&WE0_{tJ!N_O29A)8=@hKm;U9^7`>=k&8-mSbs9oX6f-'
-    b'<i>nUvO?Uh{Elv8F6uvBSuHLB@2gEfw)&S_JrwF#==Gqyg|gD&mlGhayrY?M)u>i_QkZ%l(K9Zz*C=0!+)NE3mSrg`|#zP&zTVm7}4>LM(`|;j'
-    b'Z9drj4n-)A|^1dJ-DJ2$uk#R)*ve(@A_6W(ngjCRNF#Id+4=6Z)TD>YGKW09xBE^6;+on&a{O4KjwHf-Ph5(eCZKKT+WDzgZPLvg|Bc+Bg>=mf'
-    b'f_i$yObK1@)vlQ?tI608xAc8wzR<xinjbbJdG27tJ?nv9R){8PZmLR(08#O8I2J;2pnuPzymFBE?%b9B9151~WYP9>v!?I$^-'
-    b'HjA9bpRbVm6jM|ic5D;yR%P+s#Mw&$k`Zk?QNAtl_HREDQp7glP5D|drWEUEMXU_I(3BA|_d3lYcxWX+2P$3mjk?xdX_1vPwNqP%?iq<Ka;(Hm'
-    b'@8U07`IBCM!(hD>BHojGYS5(J_fND<XysN6EYiyfcet04lBS*b;6^IVVXr+qBvEG<gW=9)EH8J$8IbeYfn^C;#&F0Sfo5_|>9Yq(EP&iIwDT)Y'
-    b'&c!nPw@NZEVOn1+Y+Pb1}`_^L)an`IcvZcu+hhu>UgqGo;3Tn~>pvg!1IE?F_{H|r7BhilOMMRtXp$3^CbD40Jiotf;@DD}wssy)xPZpFw8;2{'
-    b'ajl-E1K{mxQg}yj00NHGaJ&-ffjU2e4YT?KA2|t4J0e-'
-    b'@)Vh_41lz@*^WvGLSZkB0^2})*S0iVv;oCVUN3(uYItF>ym+1;b<*$xuz!rKS2PScv&TX&C!z3sl{n=L|>)Vi!X+zun18%~b8_l<~Nc!zQQM5>'
-    b'AlHFr1wlxqiW*w_ZV2|t}rO_h5m6i$n%zMgKR0bW#JF54m+5A1ekAf~{~KtNm(Tfsqyu*ba;4EKuf;_eWIV{)hPQhrCMh_vb>&6YlbCIRTY4bl'
-    b'4useDQfvz6An+~=y2%5(-44t-'
-    b'J+V(#Q#aL7!hK)8s?0oven#O|($<;+X~hJl)Vv=9Tc1snIpow2d!9H$3yEzBcS5`UUHQ__1Gmkm`6y{kc}VQHbyU6v7Lv6317uX;^XFkMnv6P('
-    b'txtsmk(k)zPtF=A(gX^ZG$i#6=VE(XdiWn}nRZMwhM5gG2qJsaVCynYvhBGJ$<W@}(Mu`$y=MLT0Y>evW0F~xgKI4~Q?WL<y}hAeTm#<v#1_0^'
-    b'=(I?}(8&$VX_B)Dgt$fqYv1$s-'
-    b'VSBGcQRU#oI>;ewQx4_Ku;uY;+PxLna`?&@=34&cA7AI6mB=y*14xuV7n*rCQk4_iDOae`i>%Fk~c<=fm_+F{zEsliU+Jwdj4PXu^AU`AtBAOC'
-    b'N_)aL!_~Sj*0*^yRP^t$TWg4UGNh<=<wbC&vD-wIso7EK8shq;$p~~wkvIhJaI`w8jRSG^VBz8LVvx7j1)VcL9Q*Ng3H#mcAa>=KDgpDbMSrNY'
-    b'+Td1hZ+LBFxaFnk}^o+K4I96x-hkynBrCC#HgicNRYLN6!m`eav#@xGIs%nykg&0aq&Yx2c89$Q^iV*y>wx1;#(I_3ReV7WoGP9y3d=F~@%m-'
-    b'f*w6XI?p#V}@BdZ_j5Sz48KLT}Ad-'
-    b'+d2@yi8fjeH8#>D@lXtKXzhDNxFk;jLam2*DF;JV!?>nLTvxPWOoyVt8i=G;a#)dzb|YrS+a`qzFc8Z3i(OBrTpk&Vnt@IJuh1IeGFX9nWk5Rh'
-    b'JvABxa3^4nH9vT~DEf7CEcWBoiXG5bfpY(Spl*ep*CTisEyG(4M;k%I-'
-    b'`i<EQ!5$E1jEn~gGBd#p1#e5nb~`po(+0|I4fRrh#CsC?~YdK(WRT&HBuc&5Tf^=@54E>L=Q4Fry%@HIJK7y1Mw*zmoPe&#Reeu$oEe^R;*yTN'
-    b'<j-{?RKcK%|~^oeY9Cs;#25S^zsZqJMMCTcpuVC?PE*rNb{%4`y6pgxwqVFl}08Ws19o(}_c&-'
-    b'Ln}gP^ew!Q}SI*oy;DdN;UA^5WCeSdv3!cj(s8nlQ%87gTEhsU?$_MZ0NOAjG!1N}Of!zS@K-1!MeZ4`>;)LD`KzBj=~xy<bHuKB}J-'
-    b'Mkh;a_c)BHWSbJXT%Q2YcTD&Eh6fraL;YQ$rk`vSy8KE9)if9SaZ6?VQ`Qt4h{uj?GiJ?ZU-P8)3eh`3+z5qf4dn`nCVx+$FND-1Tp2wER!fW-'
-    b'ML74gc{F-x6Skha$F_vEWeOyST4w{}i(%8hE-'
-    b'?g@0n%y&xUt%rcQO~Ks2axm3wM;jERpnygsw#IvVa>=r4U3TF&BaxA?E+?gT6V)L^XGzTXs@0u1N(Wfw1`wv7uK||BFVK5Cac2p7q-'
-    b'f>;Q_55TOGWF}34^)3$q}h%xF?gskK-yK_OCL2*Dfa(Y~1(<VEO`c~NR??LSq23XX1;|O|LDKe*<szsy@9P(t!8LWM30~2IMFA-BOBI;?sK$4<'
-    b'E2E_FZ9Ami1Z%~by>s8~ki4ZfoB}F3X-DF4OGK-x>a>Mv1Pi?yJB`qkGA%kftXy%jI*C&1()wmN!DZGv-*!<N~w{rx!zSg~jE_7L?cX9IPV6-'
-    b'xXKLKepfZ+KE+!*OsjP%KMnz_Z*Da~j&t5L7ni^1GTIC(F?fdt+c<x~rC6)$|`GoMNlR3eL;!`?FVN!Kw<e}zRDR}h+DQUkW$7`GE<4Kw(N1YI'
-    b'|<ygEH|sQkC^*@?}4IBZ+Am08N5PcnuKRGf|?7n`NP3(dpE)-'
-    b'~+G!zx_kC=qHOWJxY!W=+9{MGVOzHlj5b3B;GTX!m3~SgAwKUEaUAz!_Z@8#>M0viVs1W@|hl2`v@3nNOj3`#pFhC80+Gr)l+yd+<ks-'
-    b'}s6>QXliI#BD-4MK<*74#_Dqg!_K=fwll~&T+ps{kZm8---wTYfS6xG~=FY9Ur0Y6viU9&xLb##FEOg1geCuAU6AaCnifrvSWz6H$0N{+Xbubd'
-    b'p-V8W}4n)2kW<w>!JH<lO(yQvBV3Vg6ti)E@0iS_A>5oZ`*Zcqj%Q~h6^(d$@@C(U#Cy2Q;kw#$On6=X`W9Xd`E!s+ze7}wcNMfM5zgdLobaT-'
-    b'*iLS3Puy9sg`)z-)eoWeP7X^F|w)hQ~r=%Vutb!2%Z)Gq2~rbIDp4yBW#s@9ABhR&G9w%_%QMs4gRIAhy;RJo(KbiYDAdxo0LFgH?^-'
-    b'fxV`&vZ+D=2Uix!}v9#oY12cj&Or2N=9)jJ{pMQ09W5oZ0n<3As9LBMn(c<K~Pa;tCE<766igeDSa8{&eliDU_^OX4oZi;Syz*L#*Fp$Yu^Abk'
-    b')ht^%EjQ*wY;_4SO<Oz}g1;@X8M1KFrQqV%89)_N4taC@|3M#=d4UuM%*K*YW1yjS<kvVysxfQV7QVzFrLKOAH{E*D-'
-    b'aCp0AESaedWEkYRqJGvv^wFs+V?$s%KA^~d(h!MPKO&uvYac%=r#u7NmUfmL7xbxwv{hQnK~8x@<MN$`cqGe{#aCF^>wb6amFTqAm`-'
-    b'`7^~EqJH&bEyc^~i<)^QRkIAFLqxSie&d9H8xbr95Z1u9eXTRVw%-;N`E(#M;^lP-'
-    b'(+NwiObXI?~If7zaP4uvN=WKVfKxRMqX`hXoeLAy(E^1|2LDZ=fJ$9(dQgXD-QM#t>V9$mPDV{zm};OC?vLAEN~VUlCg7hVNOdQMoA9+W5p|41'
-    b'1iwWWr!p3AdnPeQ6kp1)a&q_Z#t5d&|v>1f0yvL2P%{bI&YW*I{>$%#nCAQ{7D0=u%o5n@>y5@&bikK9ya?*@3r<vk7UIUt##*$rqUVN})h$F{'
-    b'T^uwO@~4@Doz>L}qaZSX%K>M^Og%dVN=(oZ-V+PZN7N2P2(9w0%CuG(D6L_+ThK6`ybn5*I6cVQy7B)@=mGO>%R$hk7&z}M-=Q~+;})*7y-'
-    b'eY&O1eb0ptd@DfgT_Nju4wE4n^Tl|E;p0;MB-*s$w4K`Vhnai#k{C2UHFCDuvfueWx1MfMoo4QNlvDXC_j(z#L7;#)0gy-'
-    b'ehbDN3k-KzJ0u{Dis5<{v0COTBKmO_)eI4P0$zZRCty2C6brn3pk5FiP8wi|1+U;dXqdv`6RhX-mqp4H%0c|VPb#U=+xrt%2ntbONTF)L`F}#L'
-    b'^(<i&_eqS4<zOA0_nBF+um`Mq?Wk~m=O~&Jun#DQpzZ>+n_g^N}qUAIZSsRCHw$BG3^Ga59?lmib7V3G*Gx%K^86q}#RbyfNZh7MaVCg0RZ*{d'
-    b'Si<K)j$sL}zuW@>~R8m4D_R36;A8Dfnc!#Zu9;7!(^d-I09)>nP!O%>*nvL9BEv>1hR{?6c#T6__Hr`~RGtkR9O)=tQ3*i8)H9xX|OEx2#yW4-'
-    b'Fde8tI4T-ox^P9h>-Rti*kKf)38Kj;b(R4-'
-    b'B@Osbz(GpF{6Y%Bf1@m5?ui?hx81%`|p<KjJLu}`O)pL)|&094g|7HKCBIl{5H#Ggbxz~|33G`;rHWRFmVieX}TuHUe1V8Ml$XjT&frLHM65||'
-    b'k+f1l_9U5X-xQs9Y1OF=-'
-    b'A~4LaV^5f+Zz&$j27j%9J=&WQb0KKET`%ACS(coUzRC|A4nU3Q70xLJl7?pBcwQA|VSK*Fq7rCSd(hHzU4)2P=Fmb-liuz+h{qbZiip)bCl1y~'
-    b'k@ZNh&JZ!d|JN8{9w-'
-    b'K8JyPp3G&C<j_t$(c(EX;miPh>;!X3W>?4EE`z0X}&#rZZl&>1dEJ#<VUz}MiJ+=A&Tl4m3#8Ki**6)#%`^eJlcF)k5I^|3jEjA*gUil%W@lPY'
-    b'-qws}sR?QMa`xz{Y%#q487hXd!+3j@=Zcb+?=+O5p#h^ZP8!nd}8KF0q6a<$cUK3tn$S4F|`$Skj!F)u;B5|jC}s|+)+8<zR6N<t15@E(>1V~*'
-    b'5;r$iczRvaYZnxNRYz^u+&S8K>`2>EIpg{|JS;izhy+hlBp$hGU!T~&l@aPc3;bsKW4m!G7Lt&CFm>4#4OdN8!uf=K39a(q$kbZXweIf`8%ib6'
-    b'7olM?~c%)pjoGmf}-'
-    b'OCpsR&1LO2FE<JdtYhyy;5hwqFEEg7(*Dgro?tuAKmZiVNFva29Ciuv?ogg3H>=q#S4Fws^=*JDS10X}B9;jA8!jy^!5D?Etp@6?PwYVWVH1Y}'
-    b'LQ@&4DfsOW3>Y8obN491IZ~6^ShEdX^^QVdj3AL$YsvXPzDXR+Z4`c+(rWB0mdK75wbfIGB(yYw$m&~e100`1WogNLi`)MRs5&BB!)0i9lIPo!'
-    b'+yPBVPb$K=ug}#G(YQqGWMiJIFmhpYs#3B5k}*5SRTW|gpmaP=!P3*}jnp0=se($~)6(xMP911PIZ%syV^Z8d4Hm)6x(Z{ptT$mLE!bfzqRZBW'
-    b'ri1mKpVH=|VmB$NV$z$`WH784TltV{G%}Y0B;8g*GEvRdCwmZ-'
-    b'e{H{@Bc?qQSkL*TjyWRk>upzA*G?&k1gWdSJc9i_MXWL%<ea`#f9e5}E_y&COxqK$Dd+@R68P1LyjLZ6O>geUqc~nrS6m(|lEO52&u;IBK3G9M'
-    b'3f|-lF-ABt&|Y2AZAfn6C5oO~xL`cMSyJQ+=gi1d;955&GQ=;g4M|N*#DG@DeS&Sds<?w7Mx;ag&WQ~$$8Zn58hU4(;VB*ZB~ppMoAr2$w_>oq'
-    b'5FcTljb8%yXF;H$DHZXELH>O;sSrq`*aYBWRcW0G9v;@v{E+c6>Mz{>=&oPUq%8$jUHr4S^h1OT`vqHM@z$7hN6SsRX<s=QcH;8)gd@pJM%#@1'
-    b'O%Im&x76vMNh<J-'
-    b'aW6cYl^W``GgD0xyq~2!R_vQb%=+QSzcKpJK)mJqBzn~L+5pprKG5griG!E<4QuJ@JUnaGjPlR?f?8y>JpEpw(VIMOAXBe0fZ>sSu>!xW@=%!i'
-    b'N;~@UWTE-(D_H^C4bt_JapVbt<&hHzAX~%$I|@Z3Qe(g#Ll5-'
-    b'sl0Z)bB4eBWowP)$`6sfH5N_crj%hci8z5uAH8d4eN#tSkSEgIeCH|KJL|lUy%N9Vy12lUt@H4(!%i$h$Vq{yOR+}?&X+=%}%qzzV{=l#T6@V&'
-    b'w*m*00pC)~s9El#)6%5BGF|meDWJ0lwCk;7L8Uv_vmjKU6#UFASNU)avN9vWRT;}v8yfXcPyqi@CzR7>IJ2o_@7wfHKZo}l4M$p|42XW}x-'
-    b'<YmaIq@+LL@oyHG_y8vlVHSurScOV#lDPv_6Q@07b3=O3uB!pcH^sp`<l;S6o6})twdGBKRp^yfSH9zF_$Qf;y4aU2_$s^3cY`xcO7|hvk}?K@'
-    b'!F(fOUn(%fmq)20zpm>JwdAm1tuj{R%h^)%tM{{=|~;Bja3F47(emEory{J3BZ;M`Tp-HukY=z(7{Ssbymr8ya2B-'
-    b'hlAcb2S%T4>jUA~`PsbT$~p2VZxk#&_vw1W^LrIHmgVZw6xBT^NIZCYY8|RAv*&5aG-'
-    b'2D&4hfOZ5OpOhzf*lh!og(2k(i&440OjV)^Mp!yLm;r+(DqU^&`0ST9~ij|Li0_;NtiMyzc1_@K$K{y0?VZBX|kFl9iZgt7X8Qn0EBDH5@0uM;'
-    b'|EKUIwu@tE#9;ixx^(@pGEsDRttx>a5OccX6?NYFAqk9Y}13Ks?MVCsSQ$30FJ+rMe!w`c3GR!o5c?q>Az?YRe}K*fAVNl;P<O6D6`v@`Nr0Ye'
-    b'xql$0`HASq25#9{rHAmAeSZG55%>eOt{=Z(U=;S?`d)8<Lm#441Hcks6B(s)h-'
-    b'*L~F0hEk(2jx7oQgRc{UA8z^;ZmgrE)d<>&%hrq8hF+b9AjddMCUoG)6w$qJZ?_pn!D-'
-    b'mhak@Qj{o1HXp?a@fX9l@D}K=XKfZ|xNDEd2>n#Eto5*SBa4a?Q(8B_O|N7;|JyB%j}ydoVQqmC_CfG+jhWKuKt=JMgeX2LpkfRj{$WXWGP34L'
-    b'+RVPrIodg6f7l95&E;{B@E>x@b)Ibr?>$oCSIcwwNA4SBSD6w2$Abhs0N~nu`|?)%wc`{zuqj6t8nS%~YhLi03`RexSWj%+G>^np3|qI0pIlbn'
-    b'BcSUgBF;dE@l}s=+?p5-!lZ!Mt9o1>Jd>4NeoUK=ivS1MCFK4GuUe`Awu$_T1%4oQ2IS2YpMAF%E^m5~(c=MhrFkz`kWKkVO_vzlS?a!Q5B9-'
-    b'Cit4BQ}EgzM>$InMZO3#tiqJV+77BY65l$`$YRuSFXI&%yPmCrOMt6@j&l$W*1jHw&uOWIU)UhqXQv}!y&sFes%2IUQu8Tjo@)zE|SDGMc-'
-    b'49LFcq~M0?y!ISobv^YGO~tfIY}gCcyv!2rD!O(tz~zE3@x3lF4taPXL!YzITfCj_yNwM(Ykj#(m?;Fe21OJ~ZlQLP5c(iv6QPNbAaXCn_zVfu'
-    b'ju95cRRMo|2v!4W2!MQG0+%Zjt<t;P?GE_yeeb%0SIu@X}5-'
-    b'TzHQz4k<GjS30UYqat#Gy+kumpCi1EUjt2wYU>*E{H+4!^NXi`&o}~m(DOkuZYv3r!nZr%*6e!(x6&df_7tSfiwDpS>g)bUcKMcd<vYJ^IynJ$'
-    b'dp-P!r!wbQ{MQL2owO-nk}#bMCOr~?FcrU>DDC}wh(4YDW4Dm<k&`=s?s`+175B(=kHN-'
-    b'n4bb&3k>g*0aaWD9Y^T5(STFosmS=E`6S5niIP3O#(TT{Q0*obTX6S|YLn;m#YY>`c_C0Jkx*povlVJ}&kK27op!naFZqC-Zee6d+*@rICh5Vu'
-    b'KjBhkgcj$zR=xE0)Oj}Cv@TLv*PXtH&G<$t!VYt{xtsddrog}>HB&!#I<zO;QA(K>WO~__T^RCK&f>=5y@hMQJ;i1etVhG9Ya5>5m-'
-    b'H9x_bJB&<n!w@+_DNpa?Rf?epCnNh8~+m@WuP2ALT-m1&i51b`xu1xY6Ix|M2RsvI9q^38+Duc|EZrI2}Eg49m67|99r-9*a|-'
-    b'VUcVA<X^DsP$KmnwhFQan;Xp)pj5eN|F^k$Eh3K|3WPSC;9b%pDpzHVrWHvLU%tSq`05cgh~V63(u<b<)Th;FY?Lc7K%{b$?-'
-    b'_g7p#i2ff<EhRssGH@?X<`?v!_d%AB7!Dj=;O8E+ufz-Umey3Sn_SiN>JU_lG*$gJ=V)(NM)R0M}3@zg3+o7TMe*r47hx)+95pSrZjkOr_IS=T'
-    b'(dH0rpQnp&9{;7!ZG{H_v8=^YB3NH`Ay@#UDRcO047>$-'
-    b'H0OA6Rje(DKbSCt`DO*d7fpe*RcF>1E%8N<ZHjE%wz;J`i^xB)1ETPY~`Al?m+9_Y`ld^`!;wP8$1-)oCH2CGD2s&nLPEk{JY4E%RDGqT-LR7i'
-    b'LH722+`-Nh5JY<W=Kl1W(ZuLGukIsRk~I$G0#&6H58IG4H@m)P}LGvIXpfUJE-s1x_2%h}99syd!~M_*`A~bG5Lt5uY+Yqj^d~5N-'
-    b'M<oFUiBl3R68(Nji4DV<zx3*RvxR8+}RB-R8gKI#wDvkSbqSfb9Gg!DIbdo0e`ygSF=oc{EDR0cp*Nj%lPUk!AvlCJV2`AvyL8)-'
-    b'$})?%6O?PbfI4znMPunC+}>Kt3TNffB2NGqkq@rhoOo@}cv+~g8MU6be~V6Fafs2hzW?P8c+t2ttpGqZ0o4j|3ce27%<Rs~j^&smlM!*q@x%1}'
-    b'EH3QulWpTEm>9@h7@;Du?a2<Y>;k8h`S@?VMeiY{XXcm)A*YI5{&BnOmJ5+{*7)DYsfrUW*@z;U_fNSy>&+FXLTOYz<Bt&f6n?^kmYA&}6y*UL'
-    b'INs?*CBQY-'
-    b'|>&V^_8t3!e8AY`=DB;=rgFcZ1ncBGvpY+y0p(8RwnYgMcp&lFX^%6<PGuT(2gOSKy94gqH~f0NL^QmOQrEM|@*$wG{xUAkxvJ=Y+m@=P!rJ16'
-    b'Q=oqzB&8iAJ}Ix^#BA`y)GMt)DWF>5@L`LoSHYylme-'
-    b'>H=aDnY<IL7mKq;SdEuhwvFcK5r1xGGvy<mt^<3vsJg9)Dsg9_vp?rOVoOSm{;IL<(Ueo-'
-    b'2Iror!Pa5ogtn`Tx%?=tQA!UKP3qOJxW>)p!I2GRjQ<y;5|69sB;G^#PHkoo~ZENXbYH$ho}^(%t&-<DAYT+=?={bQeZ7n7L*TzW;R-'
-    b'q6V!KRW|g5u5XR&J8VP>MIgC<qX&(VeD{te=(mt74#vhJ*!W3H5l!$gl_P?7X`MH<^lqm%mzzP?h|Gkfcw^?J*1R(^=b2D7u2CiV2UP1$*0xTz'
-    b'oF-S!DY6eJ(RtJtldcGWPc4}HA-{=|6^Cm@M+iGN^eh5}1yd?+^McyC)unw*A{$A*u!3A3tJNK2$!XK-'
-    b'#`xK{eXhD_mYo|n@Yt>7L>V7XAc5ZMh#EQe$4}n4INbs;U6gZcoqo>G4t5%+JAm4G85QGTTn0%LlfMy`?@|VkPN}bIC(kq%dY7aCB?N*7(8P3&'
-    b'quL)_#GltnWu3(A)!GvyDY{U}#=v_KR2h>P1(QA=a^hM|9-'
-    b'hGi1?00&?UFUONIBvRXlzj<I=BhhUfLSA+4lmK=`SUZ&3tf_^wqq#GHT}n4xWqd7zeVwJ#biOw@%1$@_!(x8sC0V_9?!upzn+JM&<_v8dgMb7q'
-    b'?70$U$Vmgv#MSS^wM~`1%oK<J3NHhF5d@VxM8X^7N3@Pw!b=pI_4kmA!Y)LIEhSm^s%g~WF<UQQjeDYUcSVv;}Hv<=^lp(jdI0|O3LluY`9xov'
-    b'coBfHD2ti-'
-    b'i@NOx7bXqE8lfqQa~>AWt*JynM851UdcW#@S>id$az9dT#Rs~Esu={WtP#je_*tScYwNHuvV8Lg_uSeY?l6gIg=DU(8A$iftpB#FWUoWM6QcMz'
-    b'8M>%NK>_z=Q0Pk{Gz(!I_&ISrX*f>di);xV3~v=)S%+lxOk}9Fxx9Dq^<Mz23xs6qJ&wH&U`^erv)<XdX1z!bN4j-'
-    b'qS`{Cv>WmqJXSD(2Q*+`1e3+Ao?H<lnFH0?B0P+0V?C=>Bix9s)IGwU3qR}8vn8wQK_fbTq|+Fu&pIn(DRU3KXQbaP4MBu}sW}FP=`8a9O85;y'
-    b'rwoe`!#DTy6%CVIvv@(h#05qoJ6q5QUTfeX*)_#CUSF@4hD$WI{`PfpIHJ!+Y%;SXT!k%*TX=;IY-jOjrV^8#(@MTwC4!q+M!gf~6-'
-    b'Jbp%eky#s>5?Xw3>E7H?n7cIVq!fX<KZ*f(O4%9VF*<EM}AvFwNnduWTaesCXPD@SU|GGsCagFZ6<wn6vXsV9ZIz9!osIaO}S*JKD)X4b--IMk'
-    b'wK>P9G=ZLL2>M)B`J(Yhr)HD34@rf-L#eq_9*-JT>OMw4wp|@tC!9v<yd=82JveoaD@IpE1?(rW;8{0;JV?%&|-'
-    b'dW$zK42A&@%{11XtkE$_w_@QVCpx$^*ULPYh(^jK{SKhio0<CFlKg0JG@ed_bSZU9#F;-'
-    b'UY8%KX6DSTzKJ9FP9mT%0NYVPt|Qomd)_ThXsWXusLG>)KraqvTq&o|aYU|gr295@-GbOyW1{gWYV7svL=-'
-    b'fNp8KmU{ucvIoOMGF3|d%w^TSnB_Q@Yf|dx!inDk=CSfZ?mpvkun40tw|xNVGi5PpQ3)>1;v9IiaG35&fS1!1hnKJ|03&uT1*#O>g*(oWB9DZD'
-    b'&Z`8xVdL|!z%5|R!cOPR<SHv6@v1Dw4!q^>95GXGT+fNhgg+dDkt?cYSIv)#cC5xFO`G63=?9__g7}Yb4GPQ<<FLA00xp)Qu>!(K5XJ_lxv1&`'
-    b'Gv~?oi4W7Ct42Hm+n)H39cq8e?TJJ7^{G-g*M4A{Lv_ZFD#Ep;$-'
-    b'8i$lQI8OYDVw6{L3O=%7uNDb?d6Ix1#4E_Y#H&E%(KXGcWV6oUM_kEXIFkm`sw!bbr^4|PzG5%mB+%gL#lkWg5^3Iw|iV#LT;^HA&QWXxKg|9k'
-    b'|#irB|03ys>!@Up{<IsCWE-OZVngP;n-kD=K3+l~$lpZW)8lO-N#U9y!BoXh%b1$|DQOqxy0mI?YK$?go*GP=(HF?t{%sM_2NwnV-'
-    b'^W%on=Y{@<Ugu~k(h=k8ez<QD%l9K`8KZHIIogsSyK^%==MV%<Z&6&cks@2IB6^-'
-    b'Y3^S|c592%qE;8q|lB2M07bs(@`1|p1T_MdO$H6!0W4K9=)7I8CEZ}<%Bp`z!%?9mQT|M15qO4Hig_%+0I_HcFSX0|!$OW><FWjx#0$Kd!y80J'
-    b'S2N9{$+6R|nlz8CgWI<bJoJ)yN?SqW2AD3Et(_3_PATYQ1S{+kXfBFQY5S1!^TUbgi-TCF6HuTY>nLPzPeAB~?~J}L(7*&-vp;z(-'
-    b'H`NauCrxSHYkMJOcU-<a9D{g7xGOp$p-lIG?;O{}Mv6ou0KD`yl${G%*`?c_!CsRu_tG_R{C2YIpnGY?LgMhB&w9ch#wCkGEr}M74n2_>7-'
-    b'ULr<e`R4`rvgUyzar|}A9*AwS+=<j$W2uTX6aIHv!+x~!j35qrdEjNObiJEw?-'
-    b'KbY$bnD75Z&_x!U$MT<skeKY?8NWHz1QQuu=Rjo62+rF2#6jp~afM08T0O!{H1aj7xMdJOjOW0XRAbKq&Xav8a4AaIF~%E}Vcb{Jn1sNZtRCxG'
-    b'DXq-k){H0Vk(@HVRCptb%+9Pdq5BECXfY_L98ea39~r_HT>p@7fw(p%(KYHmf*K$`ddDbl8#O$OowZI6=@iDp&~qQNZIu(1U<gN&8Ku-'
-    b'A##?vo%SxPM)cT7~(l3H@cpo)$TDv0}fZrw-{-'
-    b'IeB(Suk7N9jOt1}X1kO9pu8T$N`R&dx}}RTvk(`W#NY3_eh<0l%SwnSWpZNwI|WibA4n2%<rG%*`@0{l_TUN1k+`PMopJ;d3n#2wM&P%r_h?iq'
-    b'zxUc~xRv#_%!;q@uK*zDy!kwhkrT3n(j?Uq0Udeg^esm7>g}k}j>yafPbQ%v>Na5TKXT7dx#a`|0)nFw1`B-'
-    b'#;W$S{vd)|QNuZ~QkzUtT+URZDi0ym8L&l=~)Zl539WM3_>8hqq5D*68Zzq8)f)3)7uJ)mtP~!Eo=3lJ7UDOMa<N0jDTi7<TEhLLio>=_xRAES'
-    b'^ZiBbuDl*DcglqUud{vl|nB|2*j#97;qvDHmn1$-'
-    b'VLSF}Jh&gF?NY*+SR5yWGlbN+9{4P6_!WqSYWfjQGUt9dV_9@zjEFAX0DUeEJN!qFn&4@Crsa1it?c*IT=O&?LL!*}_RA&ddlY5TQT$8g+flzz'
-    b'O?&*|is38Iwv6h9-19axnI}HL-Y!LlAx+U<%v7a4P<R$pHca>54t=uZMAvs*>ySixh?Z=VUk#^A+j*=$JU#6n4@8PclA;;ZP@iKaD4DsK-'
-    b'5D64=Sb85sQ#0o=x&k<(0TK!WFe>y6l*=}z`NzNKIUFWxz~`|<ad_Q`u7HYXsLQUnBMG_cRs3lvWh6eNy~5z?ZFb%rG`L*_ceqUUY!%`hEE(|T'
-    b'iYbOS*5Osv<G`ETL?onsUe1o;9lT1hAP(B(klV~i$;YKoJ*MW;D|`Xec*u>80tEBQ$ID@^0sj17e8y!lE1<wD34ID%K`98Zl>Q(f;_H2;{ON*?'
-    b'ZFxz}m)2Xs>~&IgKuMo41-'
-    b'n|U;&AOz7hoGwIRH&W7v)5u=xkn#H_}UaGrQs$)vEUo1I$38_%MMyUQzK$XaF&l{WoFD<RDwQ9^?eaFHsPKdh}|1O06vwjE>(q_?0YfAhO)#(!'
-    b'9@)h<e>dX4Ck0R=cMc^1h>pK|jmyG;-'
-    b'&hmFZlUJMUUbcmdnCz2`5M%I}!~l|3iU&nsb+^P#IGaD$LiiEr0@9SW0FWK|j0UX?zN(F9Q;;Zv{90>j@%_4h0ae`N;ym?ShqToLTxXGD_Z?KR'
-    b'd6WAinl_vr@}Ga~@Ijr=wsUX}CF5%a9(LcZ@NssbbIEQP$M)j6oOr?E;$%L*L%RH~C^!Wm&+6ufAHd_ceUKF^5`p?NGrV5}5ahu1S}MqDou#pR'
-    b'GToOe~%eHl6D_W79Em<TPPWLv6i&2P9YWXf;w@gc?l(MBgKhJ@c+8hd%<FDL-YYXW_Jr1!r~En*%Pa1Y|~`^d0Eyg4t(b)Ca<ca5;Iw02!g+fC'
-    b'yxQX<zh&3Cpymt$evOy8{ML3k9sc5R1wb+w<<=aPF?RUrN`*fV;@QFtAu8sYY)k-'
-    b'MMTOs+?>)old8?|f}NK}Phw*nv+YRi9~zvv2@Afb0MfbPxwIvE?2+w_!E(Z>7hySIVYYrI6DsY+Z5Z+i|<GgWbAp&x>eOq-'
-    b'{5_Y|IseVij7&h%zmSwoM6_m6tB&vprJFUtwkM^3tpi%Ta7O)q1Bfm(HYKJ#&6mXk2(wSC)w3qn7v__B9UlcK(w<OBBj{Gy0^kvKTn`7H0p(ra'
-    b's<ZL=AEE`rI%mz)RiDIuukL$_-Z>*LhBr>JhQ}V%F33(>{zCMKowztP{Fe>)|PE|By8StEAL@OME~bYe}LRQG0>1jq?-'
-    b'*1MirD0eA!<x#I8X%ywdM6cprp0{s|3v_<^0@5+xScO0ERN1G5PhjF_6HLq7Yj-H%Inf)2*T<Y`b@WoI+HVWGNQe}U-'
-    b'r5r1iJcuJ6MC5`#aeLvcy^0wevwsU)d-(=tb6oL%<u*`!1*-'
-    b'e`X5;e#dqus?E73ML(oy9?`N!n9oU6Dp728%Wrh{)s0jT1qP<k*D?Xhf8b=+fd04}I{C-Kry$9gMV*5vg|mD-xdq;e#~4X&$f?`&ffwMet(duN'
-    b'yTd+PJ1zea1>m?=vMIJ5+>+4q^(A2wo}3k9@w;J9B!pLUOvPrzV{5{GXg9yb{5&n0lF4PE}Mvc=HN@@-'
-    b'1sM^23WvhKS=R+e+L3uc4(wRI<e+|*S3B}1AQr_WN^9o#IF>@Vli@@75`Sfi+buB<|_ctDN}_0#z9bgHF}@-'
-    b'nKo<zCzM{d$aNQE!9y5F<E=<>A(JP-P@cZW-eiW>&c@#JD<#%H!Rovvn*@%=@f{Mr5gAVJ(#`BAdxmjrv<IP}A|=nX{h624oksY=<(MUmVqh(p'
-    b'cb>{F^NZ`za9e)z%F)cd=XdU^z|GrRm5n+IECEuQZXeOh6+xV>lJdUlJs2d#QrEjw}~jTQ!alVN*as3)CM!!ixNLZztPZ3tW~d3#P}Y>tZI$M`'
-    b'P4L!{5JC5b(y?7OE{We+lPsNHvsMGi3!rBif>HxAfOyg?Rli<0S?M|1caMzAb;ta35@AINznun^j}T)Z?4!a9K4Zhv}Anu(RC)0|vGLp&@6#8d'
-    b'*S(EHaqXcUu@gnFZhst5HAh>zgsEzfHGPyIZ|$(6qc;0RWR8D+GSaT)M-'
-    b'SEosG_0Z6lo(5Mwr*cGeX!u!ucu<cqBv#cDI=o<4f+m+gZIH0=uoPq~l#JuzT4=Rfo>MDJhL1QgS&zrP2RV)79wQd03NxUcX@MTS<tLi`FfP1j'
-    b'F8ck`zPP<f1W-'
-    b'l9qP%otG)tnX|(cxE(OAkj<hJ(Y>&SL;}KkhK(lNHKKoQ+=O<3HJ;Cf4{W$7x>+P(ufM?veRgTy^*$t0Dlzm^m)JYl6VI*9$+PXHji_O+uzMOZ'
-    b'r|DfsMtmWa|gH;vgPGlvK5Q?z29dV4+u}7mpw({SsNk6ak$@#7*6k@MZOitssQOjKU2G4(@_c(!wUN*N^1;XjdEB#Z7k{NjJwqTtG$M(XzzU6{'
-    b'VG*Sux~P<%JFAzB=^a7TrZ&P>`jo-gC#`Wi?I#Y`);QcK{ipLjy=b37aFKe$eWF9UfyTAOJ)Fc3%(MWJqF_zl1x<&NZ^ZiYab?Sj>;ajCC0^0a'
-    b'uMMYr&om8EhN5(&hN85`!U75)-}52=2KG*|ci!2hBYYXuo`b$x5N;Qj7B!Q(6jC_A0304thmVxY&8$G6O)K0Vx8LSUd1{^ByLIe#C-'
-    b'OW>H<Xfk6e=Y8Rf!B7NvGeX4W|6kCc9kEvh~)7w56$T&b9DuBtO0Caz{AL!4A^al`hdu{igO1;lE#=#Nq8?9F%&oVeg2$3z1Uqj|g@7Sys9UuU'
-    b'z_6K@+FapZyzcWfy)}Oxb)lDd=Lg=TE2bVN*a_?|_Y5@FMXx9|c@k-'
-    b'kuRrUp)8?f58WrX*2**;y+5A7!|MNIOQs?8xJ89&ePXxo&aR9TC0czG>f1bL4>uj@uS(Cvqs>Y~|9sJnkyP++e(HS}k)l3b4Q9_8Lv*HEe-'
-    b'LRLtj%5q0f+|01aIGL7>j(-%_-vuLz!d8D00O4QyAK?aDHhMU~D|><cw;BZ6<7g9_dI`%1+)wsWX-wYmDF4m)sLO!>9IbhIcg7`f`%-'
-    b'4}7&)No3n61A=CN|X3)ff}@baU7WHUsM2L%$31)}<>D<NnTu)49Z{eBZJaUVr`qiiE)6XAWId5Z?Iy=)LhsbZm(6pVAU%)XwMfOJx_^q~{4Pdp'
-    b'I;Cxw<3hXUEt5g<#UCg!<$&0AjAO52>7Xyf_%&8$an16ao7F0YnE83xG}Pn~&x{ra^ofL(WtZ#G6CE2g-'
-    b'4?!iWZW_v_aAQF@~tM`yhFT*bM8MlDwVQxoRle_h{xjgTkMLB@cfAs6xd=QGr!+Z#jvwC2;ad&y?7cMWlh>4ZZ5OKqJDj2UhnnwfGSXc;Jca+>'
-    b'b<}_R89W_(JDj1a3;eGg-Q6cG|q|3j%7S#{aVA9<~2hxJap+JEa${E0%-'
-    b'V|#j63W*T?URnN#^YtiMA{QqkYF%_9MeuuVGT%A)IW0jK*=P$@HK(~$jg1T4wJ~n00kVqM)lpKePfEitY$zk<lB^*cG6I4o2qH5$Y?z%`~jEEL'
-    b'x&TSgs=%pB{~FiiCnRhJu0<S9&Ki8m90b4Y{VNC=oTkk>TuRVV^wU7W?5P%=gFShHzd2+Zb6_jWfYW4#?S<hOyvQ>qr|%n%rAOrJ@v=OQPw4WD'
-    b'xj$(X*i8R#FLuZzVvHGxd_Z2Z^sJ^uvIROSvlrg8@lim$bXF3oE1_er!#MNnBhK@>XJy!1t#$D^c6#;9tl(UUs2z<<H9|oZMIKK!dt6FTiHqtD'
-    b'DJj`!WSn__^dP*<7V&vRNx!n@~hpUg_V@jw#tce?q5}&td4JLejh2NlZu0jMngoT)=lqn%mnWO`L(vb`6g|SkSeOKePsljC>LqwU_^RA%!9Y}v'
-    b';;3kaHh)r1`xGOd;Ylymh1_C0K3oSx|Vf)<Yb8G@#p<Mx=x&dRg(w7BWw235*<Hh;TC8cU+u>0aIA$S(fd&vpV8A11_t)hcl0PpZz<q~9v<XXr'
-    b'uHUqwvgoklWz`u|556c{#+G2*0K3Q3rTVZ+M1pPlW$M<<=F!DqSBvx+ko$2yUvjh3?7kvK5v$dyn3D*9N^nR(Gy}#?6G;%=hu%m;c$F*4_5V(^'
-    b'I-w2du6y5zIbmE@1U@Cuyds$B~HlMdA}G{(%JAR?lMATHt9x~^})-0E+Yney1*2`%}E87qp@_O84Lk?e-~h&&2$A`-'
-    b'Z%b^p1ErHa>eg(>t}Z7vNMo=c0sK&_*ipbz94k^bN-FxIGYZ-'
-    b'1*_Z<Uw!Gm4>E)|pu{OK*ML#X>v}D#?A0jsAjBOP;sJx`914SnGg`5nsEKt|NPulAe=~!iKr?AId8f1??5?$S8HiB$Yg5Q`njexTw<S?;e>ha7'
-    b'jI!nS=k}E-s!{4}ZKh3Q#C}Hka1ZOAGM^T?n?G|^zmcr+cWoaTg(@YoBi}b}o7rO8p`Qj80Ccl~9SY9I(Gjz!P;$_{bY7SGwTGUF#zU+A?|-'
-    b'G)tTk1XjP*GtmRsb$4r;YhUDW&SfTsyjvJ0+}N5iM;6h%q;+$%yvx8q33w_%pgCgEDZjo5HYU}s}*)SDH<uAR@_o8Gyoiinw~<DrbW;!|Y5#Si'
-    b'1eZQvHwgASx;oBkx_QTbl)MOLgK`>BUFR2$n94@ll<!5g;H{txLKx!i{dSj-'
-    b'OgQ?>r12y_b6%@AF<;Db!_?$8}>ZCwr!)!0%CW%x1Fp=;V&%1IlNmwn~pm1Z}M#qOpgD(TkoPv09OVlcm-vI&CTM;uvpF^_f;+#rw(bdoBbA*H'
-    b'Fx23M$zc5%vA9QXUxtQO=Jeb2YV1tCA&Ndcdz@_Ym$bL{j-'
-    b't2T_>X;EhC)(*yG7)^wiUP6#vl@5)c51Hyn6gF$P??)1$_;Z!KR1LaR5c_qBy+V~h-'
-    b'?6o`%iw97^0#4VK$#VYUVLsQ+92dO9vt9CUFmz9xtMt7z&>mE$)dYPIN7q~_%iPW=N;{I%(v(T4kJATb@d{*_Z+Vj#C?^b$LlYILo8=6npwm`F'
-    b'37*0p0b#|=$MQH$QogXn3VA=?gnBFP10wH?R-qfSxd&-'
-    b')9(E55n|xk04|QThpYxH?tbl)tGMUmmrmZWEnP5jgAJk6bR|o)u29SA2YwePoY5#`aa#s`f!3{hvgXgFla$(1eDEdL6UNiCjj}}6Mm|=~botfY'
-    b'+9?sDqDfiyC_UnN;q#Bv&7XbyBd9qlBA3(d#A*GQkVl(z1Gcp+;}s^#@za@@?K5&Akl!#L4z}r4VQOd?#Znhjh+Z;Tx~#ilBtVPWZJT1%t=S`+'
-    b')xA7UIwZn>xN)Fjp)o6nZI=`lhtnWm%VZ`99WrnRHNj22gRH$Ck6w?x&g-'
-    b'AQ0>3mfVP1}`k;gSfjDe@<KmHvPw}Y11FL6_pt+XK=lAkBMuo8NMgN?6jT)L>u;RSO}nYIroN2DimXKS(88?cQjOci(gU4OK-'
-    b'6nF_{HN(RZJ$j>&2TSiAafa)*8hb1>Z#Z(4`bnt$b7(tai;nSZ!&0*Ejy%b2<MXa)N>tEfv=Hr>M7DK)rU;vS%<lD8<a~JgrFj38ghpLC%dt4A'
-    b'`r(<#2mLGol2NakVMo}39@n^;<Br(OkO{SqEOQC<dNIk)Upp%OC+_jA(B7t%!EU>z*|V{(6D!#>DPAwl1f=RuUJ2n5%DVvWgG9-'
-    b'|I7aG1X{{#rBaL<_NHw?RajUG>!6USeCfyu==w3`-'
-    b'M$wT!pzk`cAELR+V*OM!Z#gumS6?4gLMFvOfK{d?=mEgJ47XKJjLmSz>(&m#G8^9vzr%&h`wZ8C(t&kD8}H*&*}&?qP2QW#ru4gz76O*nz)@-'
-    b'jN-S|{NEGZ_2OOEkH*QI5Wd9fLd&h#sAjPKFWtpNb)y5}8(;-^hY)s2M+ID>jyMhc@hIlj5!mbG)Komw_v)C)GDs5Q=o||J)+r{nvl^d3fGU`-'
-    b'ZiwmDqz9q_cRpPFsO}FMWt4sH#Xg6%RMvtNA`Es-N?pAo;7Xnm?a5D3(@}ZNqVfe!y$JQ_DL{mHp?R$B~a`=Mm4O3HR_A8-'
-    b'r&AI`#qy!zSw!d6qtdbUaJc?sxqtpA4ss!R3t~I5*m?T;sm@kIEA~HW6C}Uh{%Z`|0{^<^2#~I<p@k9S8#;z@}iH?KvdlHP`R5&Qa<dG~Avm0C'
-    b'7fAv`ZC9v`nQYDy{sriT%9(9{Z7BM#~iW*v(#>bxS!8g?aKuN9urT=)?CXF^T9lKj`RWK3m(=$lpJjHD&)%MR%QSjz{w~vEVP<j>*u4^76`1A1'
-    b'j|LnvC$QH+uCNODp`=d<vB4ny=Du78wHxaMJ1wnewZq|GHnNiIIv{W7al6bPP;GdPO?MTKjF8<B547{)ou%(DtAbq>>Z%i>?@Hp4rD5kpbFSsI'
-    b'J7nLHRmnY@5PpOsu*+d0VRJ~`13wWhyKXWig6CehWJKqJP);zdi1zLc=<NWfu6TkVl#t}MN1e1anLX}@7tnB;Z7RJn=%Ku{W7MJpT<GWKlO{($'
-    b'cCa3%_f6>CQDER&@08{a+D&K82ZW&Sel3U%LZVX~>-'
-    b'vD_fD*qi0TSH=Gq8!FU6CF=3W)2JtQ3e+dDEj*PL^bIeAMf5|&hl;ed{)_R&%I4=jmfLr2fdx;6?SCA$5;dtY4aArGnefKOf(N%b3WQa87O=L('
-    b'eI%OKdele=oIVK5*u26k9VnEUa&;VSA>*IF5VI-'
-    b'qD){i<>NcHN{)1(Oyo=ZcWehg?sL~Qgu=DUB`X+$dg?Nvr4%P>6g&IYoopjS3Z=9SEZ&UQN=O$LaI6GZDviDjFXtgmF~hC@NsbA>m`OyN3Nxp-'
-    b'Ak(11JK-Evw9n2b9~qeGD(RIZ8|Dx#KuUvdM>SBJNr8Y03+q&PE|hGsqE<MXw~_A}GWM2Q#YJWoka6a_>HjCQ?4LNx<XmLmOjnx}g$3@74+C8f'
-    b'7$f!^@P6WcYDhwbLRTlJ_GT9jZJu6e=g|<xEFGj2E9;B)f?%M*PSkW-'
-    b'W)Itx<lbE!4g|mUA*j`>CHRMUT_UBB;uVZzj&PGlgtH92oVBt#a&7dUT4yE88~)sR9mhv0I%$ji<EXU-'
-    b'dlyooUBwDTi{StH<p5gdNs?1RFoWJ?)ZYylA5d(fj(aBKKP~ckJPqrAwGh7UaEv#~*?(B=!ZQ*#)ELh+N|Cx@x?!2=aAXL-jer(D`$-'
-    b'xuFv6F>aRA?lEU4Cvy?c~lSjbqB0oukYN2>7vYaH{b{l_SUnr3W)Nd2Y;l=ID05n6w6ocnRB{^M?R1s#u7=P-'
-    b'jjR&DSP^AQLzWxjLlz+y$lnN!cb8QB~9hFf-l=u(UF*4+wS2qNd8o}J8n8yT=-'
-    b'PMigVU@*kgycLmXenpQ3L9;ve)1n^&_|=|*smKY*jIjZKhptvZU>V~DZJvfNbEP~^;UYe9=w9lJ-'
-    b'u6mAZ}lQurN}Jq)3FH@#Ny#lXmaedecZF>W%l(q8|8*t(rXVAq_`c^fMj{g`;+Z{)1Z-Jkzt-'
-    b'N1TLe6%70LHWeibg6Uz|8OmS*E69t(;AxRT_Y#N1#^q~JB2?Hm8XI>Mbq~?x_iUcxoXtanPhJJ3)6NgjI$mf2B?b?zlM;=(93O{yyw9ETZX4$<'
-    b'%3Tim|FMCA`mVF0ASQGtsj%YIgnlYZIj-pG(AKI+l5>Tk#FX=L0)d}sf9yDupv2vZ|Qc0`bRfthW1IM=G6YX)C0H&6?6=mh?CvBoNq1Sp0mD&#'
-    b'W47{m-'
-    b'dl9R~qUkE7DYCJP?s?7NWt6Wvv{$XQ&O~3DUHNa=otIQ(?~s@XYM+rrUT;EMW^&HJtlU>RQV=jc`AzCzx3c!16vQ~w5b!o0xLC*XU#XRh*OH)l'
-    b'G_(7E;B)1qN);3~k0YC3J!)`EWg8Xs9V^v9e@Z(vgGK2~=+5v(JKUZh^oUYK<`TkB9C6&Ep=^H=T^V;lrJM%^myWiu#iXV5es6I!P}kN(xJG#f'
-    b'l8qx^_RB~Uod1HD|8#_p0`WgF9WhM<-C{+DJZ|+PrTbNMrWjg$OQ)hlsczyvo4@-'
-    b'Ib~)|Y9F%F#|Hc~OcnFf*@UhX`GE_GF1g*+Fv=ED6kG{;3*CFKKgXAJ>#bVS0+`QH3sy8M%?!pr;=(aBk0Z6NtR_7nqcVUj?3>PpXqON~tlyO3'
-    b'sFiAkED&MHox6a~VXmGBS!uWDMAYLGnJL#F7!giIYl)TaGT^0ysDLWSyf2iDwhg>AU4Af)Tj{r~!4Cw25p8!U)I9FhTWDEmSGqF8gfo(67+y9s'
-    b'5Vs#=wP~wKtqizE9TQHhM$bptsDBA`cko#iaC(Ik*>eqx+O36?_NxL__5F}-'
-    b'5P;k+ADR?)Q){X^x3Ze|^clw^}zWY`aKA3LxPm~tQr3!oFczs~SPGRb%tqBA)>tM}pU9QMtZ><vDk!*Ds1l(0jFG0iHo|CQy-'
-    b'4!@?$!JOiGijs!vp(_IUvVem0lQD>iIIb}S)(*Oo-mAUN6<&>mIl<2=+wfwa!GErNR{#-'
-    b'0)}9z*_te<1+Y!h|2O{)!b+V@#J5<X0W%w<Bob$uap_&{eO`gcxRZZ6awX$dUuT~gG&V9=POF6T6wir>+jfOpjehT6F772~H?J>N3N_2kRIGPd'
-    b'IKUclqyUc;qK9-!ApYv3U8zb+4c@A!Uj#Ul{XAV^seOQeraOOh%kxnTw9<4Arws05w!@C8NADOl$u%V43lk(GQGnyRbXQSBNkiI`-'
-    b'R^3^K*$+*?@P7FG3K*6$T*M$=dKFTAj*U7{G~{$B1MxY)DxX;UH2Bb><$CMQ?*yttN)VKYQ7_)cn%Pf3LmkdbrPnK(-'
-    b'A}mSfT2rHik?W$<|@DK-F*4Si)Aav1n_1Z(#Z;ZA~(dx9n7<yD@&8A8yxyzZ1-uW?51j;?({SVUe~tV6|^i3-tvfrjKKpxrLk-*e-'
-    b'NFWgT3C(~oTRk3=L*Zc0#tbT6rdjcqk3PT{1=;pldA-EA&Pvmz!+^SCNuh?u?7h@Kg7&g8^?mL&Q@hAV+}3AK~w)B*8D2|f)tx<A17w_#r1p{Y'
-    b'KI0fMF=yZm(BVm{59Z$@|63W<FQ`-7am4Zy{Wj9-0FVk#pW^ij;UO+wSgBtRmgayS1ih%eW<H$PQat;wGv<!({oShH8-'
-    b'=Q8(rgxumOr4xn71rky|Rw@|Cgd0Rn99VYIqaoLWzx3M<qeWt=vx*+bUz+EYkJE~IF?1;(E$!l7m?bHoDllBA0}Uap5~&gun+Qu^J2gqN;Yt_w'
-    b'rD}|ZYv~b7nYTTD3Cww&xEUw}_F)~Bf8f-P5`e%T<1?jax<Q-H%ku-'
-    b'UP)=mO#-nsE82L=Ni{3v=!j@Pq0C*s$hUD>Ki>4thO&0BxwCEUL>qbi;{TqyP-dlLK6E)YdNLjx2e)VECcIxJ!#MfS{KONAzm)wllB+K+*|Enf'
-    b'25eO*08Zaw!ib4{uB5<z9{g8)sph#aYz;@x3)v+8-zxXZeDWF%gky}SK{CB}QY$On(=wbPXvk=gxGt!X5lu4G07dn8YGA8EHW+-'
-    b'3oHf#i$GgI5jMl@QSZ1Nf@rKX+H<m=V!UJG6HCGcL?VfoIz^X@dA4_%{+A@sBW{<c%y%gyh{UQ7AtR}3am+DcBRq57EFRa9PAuDcwDstNtX>jm'
-    b'o~=9&6lR$L0u$v|LDg2QOpJ<tw>T)a!%G~UwgBb`6M2#93{?IMeT0K93(<4QkH^Vw#;$HfH~R(m6LKp6sAz4Lb+rZ9G@O>GRV{Gn8;vbC0RlSk'
-    b'(cH~-oatJ%d#BZcwMfE4|BD)BS_)b@hRtoN$;$#C#A)(3px9oN&@72HF*Pgxa@G{VzaY9OAdqqsahnFr}UPvmk?_3-'
-    b'CvB+A0Es4mImITh^1T%zLvsYwP|So-'
-    b'{KTV|stgVI?Xhd^A!nWz@9jtNu3Jogb&f2trQKFZd<Obh7HzL*9%<2Ol*$wecftF1ej*@*+uS0}o9GWkHF7H2+HHj?W>-'
-    b'{DWgsv%)fQAV5B$23=e^8z|>r&%>d!|ea&1p^iIfw%gK#bFJhX2sqVBDK4uIwyt`b(!;z=@q1ORbC7!>Z{v1Rp|VKcrH#B@9=m3qn$6ZUP&dsC'
-    b'=H_ER&5Is=5}veB)IMTLTrgP;gTqxU`%!r__Dlhgjo7m%5yKap9<mt{70c}5xlGkbw6*IS0Tq@HPt%i8`liPg3{!bVJ_vMX1AfH=)A1wHCyGL)'
-    b'Hg%Sn2sY;^kL;qoo#dmP(~*%fAg#D+*;N486p&fXHy89e(cs*90pr2QjXFCAO99m_+c*YJgU2zd;CE;y&$rqD@=AQd6)dZ9mOPfWT!3g4ub1Ej'
-    b'9vngUA_#P<w+_q12XAGO}FHlPlt@_p5E}Z(^j=jfPddOy*|t64}89LU9!?31)Zw6>uP~2Cn=Hv<eXFwu)9gs)pwVviGd5qt1@h4F;mSY4Xvten'
-    b'gJ?AwJ}$cPynAcxsXHzW3k~OZFy-'
-    b'`?#I`z6SNzhcobF=*_zB)2fT?&U#p@icIRrubFw;bzxYTAxbEaCZ&VfBc?LTfQP_xR+M!K1=t~G`ANVJlCL|gAuhm#)fIWHlV8z|_0E^j@ynGw'
-    b'B^IND3NmhH1W;O4TM2JNn?4|-h8NEp&ekWY`>vL=H4aHG~kc)t~wKlh91PI)}5_%tSbDJ0)j_n-c0r_vOUX*-g>-'
-    b'OR5_TA<~g+ipLhpJ%sM6Pz|cHOa%V}qC$@?4p_p+zK2rXsVKMpMeB%hH2fY*7K7M~d5`9$V_07Kx)`Og{V#r*!%tz-'
-    b'*K&Q3G$OQ8lh6C1S$vtl0m*$N_CMh)0waai)mr<-'
-    b'EetC1xy2C<pu}!Ljh<QVjt}H&}$waS_NMqsJFq>BNm=LXg468AT6J&&_YB7h>daDU5hBU}LrUHDgFrHBU`$f$GWbB)^zUtap_l8RM1)_l|^k0r'
-    b'pY$_;1Finjl9|vuB`%Ss<Q@IFj?BA(y`!O-CdU+qdbL^C%Sz1c#yk^X4riqkPy*-T+1I=6RFbiAGTbRk(-'
-    b'BV}cQj+ls0RS%@rw%k(u}z%F{53?yYd?x_pA)uHg;KD@D9R-Ij2dFMv?kJ<T70V`*80F;B27&-'
-    b'>W`9C=&e|&>_0zuqlLZd56**ttB(=e<YyzlMl9Z!4n@n-F5<4M+FG4CZDzoC-'
-    b')lB_*1I6CVur?n0Oe1IamV6ivIPUgL}K*=Zd1HxXK!whk;fOtesZj;X?m|YYIy3ZhW%n}=(X#cXGXG*p3)@Ts8oO{579|rU6WJzG)e@7%$OAK@'
-    b'Cn!W;ik15pP>V5`;>zL#(DqC&o4gyUFv<$D1VfjC<6JM_4Kic$mZkO-QeDzS{{ff2{!5m}DtH3S#2*tiR$hy03hOUW(ro8yB_v{s%A490895&c'
-    b'ATViiKkMvmF`7BvQidz2&g`E4qt^szbs7VR(Npq%Y(wE$7J|B%fuehUAd6*g?Voqh<aA}P71J44`aO^p~IjDXS^32oC?wRk9;HT<w0Z7fS&X%3'
-    b'1HzR@_Z_v+0oXQEv<6Rb9FDy8Vq#E@}`EJTUTmN!bNK{u#L|P8F82tw!B;m8#?nOH+HldWhiDh`A&=)IZc)u*KAE>0b{lWDHS~+Yy5L%e=HfvV'
-    b'=yURo$M;%nIN3ehr0Rbe5S}I!YYpn_F?T%~!b0VkjPWcv#<*B83())JVlKiaXZkzX^q1xk*;wpMujaRCYfVjoqS?87>;a3V%)8RzS5nVj^w+xW'
-    b'Y1!?)Zi{^xa!3Wf2M}DIB;cNxVF&&(}0`1QTE8qDIR60J?f*OkIIZXrpQF`5NkduVFX?q>TnY`lT#+sfEfI=r)xMtYQAX-zK?7DJQA;RfKk8<n'
-    b'ZG;&Y`sUk5E4sfO2kxb0EXzzCNm)v5es>|^yNOiW7IPn2B*x_Z!G~IGVl``^vx$uB~=HK@SLE(+e8T&V_;aFCdv(#p+LZ3IB*7kIO>}@e~POvY'
-    b'4LSu0m%nVAM27=N);Z<sn5sM0W#G6-&MP_Cejl`WmNGPVPqB^K`NL0yusg)}S0rq&mEMpdG0a^92OReKts}O%r6wK6(djW-'
-    b'iGl(L$d{QQek|%XGEl|{G0n0oHh6y43ZUPMV-pT6QU-PXS17;n73L*{XTjQmINj+Zk-r_DZH(MD5dEcbJS1(3xwWZ0`t3^^!ES(~b<bB5AkYa~'
-    b'>O1DSQne3v~VT)$9;YIMIG7|h@^!8Y4`%zQkEl?M$R$9;{ETPkDO%N2%e)#PU2IVw#pjHC>L~o*%>Ga0B1Awe+%d$8|diZ3H#b8gwb`|w9&&~6'
-    b'Gij;>ms$>6{aAzDO<N*2Y5=pawe9TjbDZ~J}_rcgk$n|KMrB~ySL3ZXHY;o3x$Hx~FQ*fYT(YtL@qPx;^IhmEE+y6s)3BN(&V6!1Rb&OGNNL~q'
-    b'1(OIZ<<3D9f=`aF|&V!>5)_l#ax$f2VaVwmg%c7se%X<=WZJaSPX8KOII1{(_gxEw72A#A3>K|2SOJJ@Uw@#7}Vm<j~*T2nC?p=7jkxcV2WD`J'
-    b'TDFWc7?S97|kE8pfTWeR9&akyj+{<~XNI=T>K8^FK+X5m#6rlY8I!1U1t*jZzUB<Uco<w#7K$VHX)b0ANNY)qCZRL4ZPCYSBeK4x_b^y^WHIEn'
-    b'1=`=gC7iLwI;Y%ogX@Oy_XYHr!DT9t_;2Deh1z&6F@4=3@E`NA+yKqiJXE4|n>Kf1Mu!3+~AQx;>ezDlQc?L9&HrN0Ii|e!Y=OX_YJ+9-'
-    b'(hSA=jf<LGhTtpDVZKxln)c9TgH0c)raqHnn*^Tk+X?uU}x2s*i>-@OiFcfXiS<sgc2QDs|%|2d67;IRt)={e-'
-    b'O=W+srw7@RjybQNJvlZuab56l#yxYi$|~{g@iJ2pwmOJ2b8#Y0BkulEjyWLSY^kpStpJ;=Sz7@v4^)R{iDfn8V5=b*o0-'
-    b'9@zW*Pe4g*wL%<lly1Tqy^M?f^uc7|#%H@o}>^W5C&8rO&sp^|7iFef-3H7Qdq1i)}2%OIKpj;QJoax+N!5gyKPj{r_}>5Zf8-'
-    b'b>c~5Ja*&R^5y(JjCch;)d5e=c%6$dsJ7~(6-nw8*d4cqHVJ)@*IM-'
-    b'5h3Exz9)d~Hia`n_ZU3bP*cf2I2QPO*|AGWO_kV)gF%uh^B3K})@?DFj$`5rp{j%4vGkhk1xEwq)ZKTl1I}f^ApFyJXNpK07Pt$-'
-    b'PkaUo1bMq~8%e^QpS*7Jn^6S2)-'
-    b'U^H8ChFWc>mi?(jCfs0Jk!ryj>)mmGqZgKn9ak1!D+GQCLVIa0LBLPj!;WYriy5+W5|U3EjUOxeqtJCgron-'
-    b'KtES2m-41I>wu`epNTt(cIrrOi(P{hxLO>eRhNO;vZBxP`p<pf_w^BR-wRg&9Q4!nmOCfXdF1Qt9P?b?jH`PhyZs1;2(C>y#wWzeL$9o#k0fzr'
-    b'SdsXPv_$^y2tHVaieU#l>EME2FWe_Lk5smdC+{lV2z(NZHEF$Z!e6Gn4Uw_+?bZWP<6%t)We`t>ic1PAvY?>e5L(a95nIV`1*633f^Zzw0Yuxy'
-    b'P88kz`f){%}VwHe@G{T;T$0$L!dODtA9Zt8XUEIxaG7-'
-    b'V81zp#^%k<Tl_W&UOrbwUDtH?fi0JljL$zWRa^?Y(mk6awzaZ%n_6Gl&RuVq7k^bz8sbYpc&~S?)X^ft|Fmo*Rm5xDN3l>~TbV{*CeV@Y%Y(Aj'
-    b'=<K-cOohN>2*d%dLHHMsDdlZo2rv4fc?#~=9KKyudK;43S-'
-    b'DoV4qcl=nHD*_rW>OUl&VBfbZuUXkGVu=agH~6D&l3{&{|l?rY0e`!l6Oa#I&V4s;0WNmsYkRq|PdlqZ83DhgA27Ry$FM^lF1`3=&vRrTz)kOe'
-    b'YHbC=XVLrCE10Pn_e7cj7d#Et?AZa6isZHL_%wy6Kc86o-'
-    b'Xk6_$?H0`q(DoW?37wGqi5ldo{b31z6+<hbCsptQlqT=_`U9~ihuFnQ)3UMvhFLo%?Tlnr&H%%lPNPBn@`IYt*KXkudU75&pTo;Wp+tkQ$r)Z&'
-    b'a5>w*cvX1SbZUUbV@P&zv&C&EdOE`uUc#z}+(&C+bqg3{UG`v<*kHYJa6Bx$tC+Coub1Lo0M`9tU)P!aP1HQ3b<aRa+>=&JE(t6HU$>n@#K7up'
-    b'S1^wIAHMyoKBd=>e;v2Jk9_PEN7m-*k_B21ha--R<Dl^qqqGk8DaW4b$HD6YB?IG%GoLW~TfDEC{8({;vYa!6nL5W}#8&6tM!#KX3Xfy%96QC<'
-    b'Rd3~tjkWYNlAslYz(0v$VXPPJ(|`{vY0P-KVW%3AoSj*@nW`6CVPM5qsga5}4!dCR-aiB<h34VlhS`IO8SnXm?(TKN`c9Gg}t;l|N5>oV@Smi^'
-    b'dsj3|`J95N=}g1KLm!Y#X$!?po=6e?$&ZyE7?ATU)$usVSzQS!`nbBx_H@Qg^5O@CD@XwgqBVmP)i6tFeFe-'
-    b')PDYjf;7L3Dy0vgB#qc7(`Trf%}PF5K97iA@8oG3Y+UW^UDWd2DB~C?mBZS(nW@a#5b)-'
-    b'LF{`Si(rpKXN86npwP9`?rhls5I_)CFS|WoT!XkN(#a5I0+smXh=<O35O>h`<5QU<V4V6?u};)+_)c*0FolRb#SOZQjjJJFH5bzlxgG<2Q4)SF'
-    b'@J46_xwquqC&y_OWtnUe_=Oey8WBNS~5m7HDmd->8h0XFuDeCR>D5OI9;zj=L>-'
-    b'e4cg;Bd>x&KSWMVP(mJ8TsL+@mmN&#20fG@b;+F(8UNL8PTxmrmxa7vd<xwpm*?lYh{BzG|!;WlvHMj$h3$oj+4n=rX5gmtC$y`HrAFK<?Ovp`'
-    b'&j-'
-    b'0CjKYbSuS&x=@0_3nj!DykfRW?HR?OOom77l|*zXU#m$dg)_f(`}i9YFV5*l=ZOcqgBE4hmA}+qE8AB^}%}KtMW$2gK&jmIzsOd@sMziPd;H%D'
-    b'c>`-K&K!^ZE({g?$BgcR-;2nx4bllwIJ;Ag{H>;xe6lx~ZWgb&`GI|JIjo-'
-    b'1u5C(<PfqpFn#+kLzwOP_$mIA(`FghhyNib*9*9KM>_`V#oL1ndB$}>~4>@86bkj7E*V3=goG=Venk98ci&JnBa*F&dRG|_@gMD3_Eua0Gn+sz'
-    b's%d4av@qvqwLRq4oKY#*8B1jtGRezQMbepj>*p^z8`g<4r<PN;yPHgWQ35sQlxR60Wh7qEU%04?mITflPE#*l8%Aq%Xq=5NMK51$$Z({lDzyf8'
-    b'DUMJ4-oxa-gj}l#SRHwCwm|dWqmkYZwOe!n71{g5SHw>7XAt{>F~%QDF}ENJ(Sj((0V(9^mo{W?-'
-    b'a$XFRJ#39;~cDcV31<xAs<N=l34b&3syBmFO{8GCT|lrvt?fQ7ulpyANfmn4Ru!n=@ZlWg&#vAGT{b@^aufcAH-zvUw`r__f4eU_s$-'
-    b'C}vy~PMdtzvW-}mb?vwF8a77}&BbFmLU_m!Ob=%mu2yjr_1O2|Lgch`paTDUx!c}zLc-'
-    b'+F>SP+mu+^{^#qlF}6)O9Di)nG{c*6i<F2{ehJval;zf~0*v5WIMaf$Jj?ONB;OK!zaTAqUIG)yRJF0l{b1)il`9>T}^DMk=j;gBnxxS<ZYH<c'
-    b'!pri<zN+k1t|0rQS-<Szl}+0y%b!i_gDPo!K5f|rBUi<G9}&rN4UQpQU--#uy0L#NBD0zetk>}y(^cO~c-E;mp>33^KtHD{-'
-    b'vhbojD?QUiwj3zkaec#x9WBuTrw}?#WoSdJkVr35H-'
-    b'(c7PI2fngF!AVhJEZZgaJcn{O#<#Vqh`mkCdY*I<fOg7j>NOnVEnZrL$8}RV0D3Xv6D;1H#CUgr^wvG=JApgJ1E&zqr^uYWn?lm$p^1vbf2<;W'
-    b';NhW`>NNP(%bI5MNJ}zVcn!a&;%bDFM#HzaWMc6Gby@uez~v7cZhz2qt_D~D)|p|h_N6pGC&4~-'
-    b')oyrwf&+)DLbhx9PjRoZOCmdB%t&mXF@ZrqeRcuUxQ!!XE0>og?jiC=90nk?^RUBx1{0JD$+suHF;`89Y;afrhp}+gxm>e1K3oMgM)MfTGVxv;'
-    b'h%&*>FyWfrpFSQh@vt`dFOf!gnU88{v)x=KX)i%^4R03?-20*=-'
-    b'2xHK1+q?{eB*uGh!B77;%B}2tOIJ27NGDoVK$0q;r19+duTEK`Skvp6P)3CPZhDE9*vBR4ZJwl>r{>eP1j){1-yq-'
-    b'M(hgc<_HhcS<h)EJY_zejnS$eiXu10Ll7{#KLIo1A3oBh!_gAMgG%vynZ07g~j$vEB);hEff2eL$1Ig4&i*^g#&YPoPCQ*CX(+V70@YeigbaGZ'
-    b'dLf>hpzB<Kfyi;y-vU7viaUeZLJDLUkVD$Em!f;8A$wf<U^<Tudhpcc*_A$TGg1e#60LRgq^^?rfolcr`%xbkD~IqFbFK-OU;ucJDp0xXZjP%5'
-    b'qZ;>`&utum;NmVK}O51f$>;x`||W@|24kI1o@N3k}iiOaYf$*r5XE%3w~6ivemIq>;*jLhyz-'
-    b'=GwMdcwVHlWKaq3Wo1c{+SrT9Gnu;+%#9TAb&82QStPy!jIvQ*U;#QUc12eAqk{vl<Y_QOSdo>Gjj)?|Tbj9oA9S#TcTNWd*ekG5U#FD=yPZlo'
-    b'rw@>7ERnh8O{Q{mHi~&r{_?#sTi2z>9LWx1BO53{4<Q5dh<??9n0S_3QlQ8;{VmAS`Tr4-'
-    b'NDgi`rY!>S|(x_wS^<%4R4a{t55$U(X&Y|30H*o0eh#oKsqF`xKD!XN!7}hQB?#@ND*E_kW`8!ckyvF(0VdQWE2|2V+i^Yow)*I<tPHX6D6lj1'
-    b'j$R`NHUx_GG-y-6VaUKF42`Fm^G<mR8oumsn2|xYF2D-'
-    b'!0`2iJok(SXsF`Q4;k6vp583Arkpc>{Nn9emiz(uhABxab{{R}YBnZ7xUf(m0!{bS}jc$h5Z<mlnc9QSua4PgTX8QT}?nZ5o)%!8$>ya&?yX`6'
-    b'1E+RE69tf|Pnr7vl1B0FHTY>_slFj$W+CQHHg91bZq*Jqg|!l*bAf%(XG8PAWmhiO4!*+d=igyiX35%d%$*u5V&usNKb@qkP?jonaUa?vBYsNk'
-    b'Ucv6C1T^&@ezZZ7L_Kyo)Th+#y0v^DKGNzpP?G_LLL?<M}x6$(|byXl&JL3Fu=arDG#MeyJ8?p+>?aynpY*Mh-'
-    b'+O7hRUW9UMCmZbQ%Ynl@M_IuDSmfbPcNBcn}MZ(cx6Pj>{gtS7@H9cY?pTp$2jie`j0^tCBi%!m;sOzR`>Kz)m_}6s6W{T}fn^<<V`CbF4obnZ'
-    b'0VGZ>S7fwJHLz>GR;-d0(D9(waNUerQOu?!GvFc*Vn5vtY2B-;1NrBC!Y`-u%i%c*v37@JqrZ_*+p#$@*r%Hk#d(mNf-'
-    b'C%*)3T|gfbp3Dh0x~r1b5J_IvyYfhM<c8V<5RX#=72-'
-    b'4=mw|S&E{9_aCDbe_)d}+FA?ve{7~x}mWynjJfS=m9;50L>;)pWVUa(&pZr(7u?DMyYED<c6SVB7-'
-    b'y%cyoWH`!>a2io{<V}#xd!V)=pUT3Z0y(GGw(@7q0i%PsbPB()yJ6%x58OF?ca?fjj*vD<M1)!T%q<BtiROP!;AF3$FL_V^Kp>D*iY{8=r@P^G'
-    b'@vRrJP!Ibb+v?AOf0$Espd&l>KsxOj_eMKA+ma1U&ukMIF@TSW%{U^Vp2-ONSggjV*|Rhx%(0l5-'
-    b'?IsWKj0^>hq>@a_FRcl0JYd)dpA`I#3TX@gfI>b6<RoY3ExS1F5k|Vf)a9X+~G?$Hv3g1?QXUZ$D@p@vr8x=iM#5&Ny$2^ec+&hu)M;0a~ZQT='
-    b'Ft54f$AnTI$T3gDK0S?4-zvD-X*?s-Nv;$Z)qG<~#u@4{&L46t^X<N-'
-    b'&S)LM%QZ67ydD{B_6|C_|8#dfP1t3KVgNOH4vzq}%NL2?}!@2q6zenkT)C1j`E3bffbXe_>643>u*Zx5N77ro=0qy})YfN2Ru@I|%~rx0T-'
-    b'*SfJpA<>FhFG7k*zL1O~<Y-93zhC~KHn_#p%esdqYQJ%E<Ra*RT-EoTqZ|lEO!bo$|U+zM;EiCg&ds1RZt7cDhm5|H<A;*5yx)~TM`-'
-    b'APYJ)DhksKl1D#1uYxxE?BXr11!B9>LYtyh(&C+?1=l*=GNsJPy7EgSLvP6ZmgxcZvYU{N^8n5biVpB9dmrA=yY{U^2MZ)xu5SM?|e6Xn2~_hK'
-    b'6Oe2^k2e!d)OE^_iob=q%Fc_xf-'
-    b'+!<%8CXS41Y3C$uKrz?SSd1OjFSKKX>CGYo@23I(<pbucmG{sQb#`^rp^ml)rBANrJXS*$K!N%97nDvUY)L8W5{5hRC4A8_GIEegXp4iM;0^$T'
-    b'z)jZ%6Y`+G@%7KGXjPE2jy1Z}(GXX2M&AS)crv(1^UaV6?33M)$MrtF>g{$9`nP+(xdBPz4b;kqS3Extidte+F<{_M+H3E#kfzc;?R$M*C68%7'
-    b'IW9h4NYb@K_lV8eNd{GgZf!~EyuUTx)F*4YC!kvWeS2m^64cl0B7iiYHw1dv^thcX^w>76F*uI&CNlCM8J&@Glu&^vymx6|sJx^w}>#j-'
-    b'G@}898qW%&mMj!EDr*Ky}xJJiPa+#j;M$Rg(<+*%?nu^!dy5i0(CoK$$Ey^?Ihr*@25;NaCd|42|bl!D+cT$q`e<F&=x~8M1z<)T}6KtY$Ken&'
-    b'YYsgXQ9;UgVsxl&dO1SJpg76tn?2=~M$povdV4FiMljz8X5ROsTQg;yU?jH9$8kIm!Oy8JcYT)Gpqi>YJdjl!<_qiuAZ?d8ijufPoaD+mbH%Qj'
-    b'UJfp4unR&<0t<oBPBc!w%HtAJdy?nd0tJLmHW%kO}CWox$AP`uOr}afz5{YtbBK(ll>_RR{|7#3mlv<W3R@7kcxY0QAzWm+($$&%$GznZ#(}dN'
-    b'!qEsGA#06@-'
-    b'AkB|g2^e^|Id9J8nBfHFuPQDs!|(beX*ScWAPTLFh8RN~;<PkN_?Po3ZwWxngHSn(sCuCpW;$?K6bR9QdgI|v6yUOP&THR44}uj#5Waj0utK`y'
-    b'u{*N6Zt~I3n0;M+ip!Tm{~<RqYe`~I!DDA=zY$XQC(rAB#J4Nem_L;3z29^+E?|5Y94g6x#hIfdsfr1eBY@}&k~{D?6L^aiT!iH)z5xmL6b!vD'
-    b'{sj<(;qCzAq^XVR?cQ<vtZ=nfTB<nrpTJ7!e?xhOB}EI+HSAS>cw;i&!30-'
-    b'FVnMSr@m%I>2{3B2g#MT4N@L8pfngYIP1hwQE3H_OV*g=%O6bfh*Tzm_+nRr^pR`*4vO8C*GI^XW3xwNmQH~EkERt;Hb+^eEue<Jdfz|j1=!V`'
-    b'4580EW0Sz%VWd-q4$YhgJr(9K2Y*p)5^&b!SfDDQ4?L1>NE2(pwL<mED7RB!Dfc*Fk-'
-    b'Z2FK&S84b!#e(b4PYv_%$~e6_ERsLvB4e+etyA=bwE9C@v@=g-'
-    b'Cw8L)<>eaGZEqWXp2qxO;DJdkI0ZE#UIauM=idwaT<@S#rr(n(p>&d!_2)gdoy$-'
-    b'W|p0xcexnw0+F#wRIPSk^d&PsY;#$p5Wn&J1v)LLc|WZq^<|ty2QAQ3l{q?qSb|$dE<Kz`l3B^|rG4=tPw*1dPopl6ken<#*j(AoIp~hJLObth'
-    b'zN+?dPzYPUn2Hl->-!aT0rq-pf>Cp#@ymdGL+N^auOM06T_X*-2~khBBW|B6uSg_!*PN#m#(p|TNcf=fMI^{6-'
-    b'o9BKr=z(B;1}<Xo>w?6N<S>qiG?;1Ee#xbsK>Id3LVn*YT)Z#(Njh=5p1K(1ptIuh`|8t@DIh5$^SLe4UXfi_7VQ{po6XrnW=+YGN!kd@V*Q`w'
-    b'iBb~(!@qtwTo#uqcIg!x;YHS3nj%a|G<te=o>^>jdu|zz*O@C$lCocrT0Rb*DR_=-mhAmD-'
-    b'A~L4*C>{pes9jpejSI={dvGHE3GWM(}ymtaB#x&!izSfZ5lRB%Sn0o4jm;k&=^ig?qY2;p4N7V8yNPrhR?l6;SmK6O%94zM053)6g-'
-    b'<rj<j)I&Ce}U=t6<O=|zK=F)4=af;E%1io}0v#x4D;|+Oco(iGI1!+}mf^Y{TwOE4fNr9+&*8NQf`8}S(u1t3P57<V7sVty`B=a=XY9fQibLLB'
-    b'3Lu-_Rq2Z-|Q7|quP>!}V;*b-?LlcfG=y!t~%q^#@LODT8Iq76<xGvl{x-'
-    b'?s&N=OL6&uvZJ?)8Kov_YTWulDTr@vm<`jjJvLeXZ&0g)A+m4R9;#lC>pIbT^0T2&;~?o-C>J0WVQ+c9<tTI<Q|5IEkmfp-'
-    b'Pu4VQW;XlOx@&26zC^$*7`F?|=s`s)1_rULLeY!y0TW+*WAq-utkI41!gi0zeji!7R`444?0FifPo{cVH0B>YY$t(4+eA_t!w6L=LPV^&XHwNC'
-    b'rJWGheB;97x9sY0H#vQI|wfn6}W3_DRD0F=lRsD=v6QGW%fn1poH02}8UxH*@cG{eRMZAJT?r%h7nj7{NtMic+=JHW2xI<1Cibg|dwO_Ou5-'
-    b'Y|wxc<8-;A3;b9P`TcL2=C<?}mrL<bl=t-'
-    b'rtphs+hO20YC!UWfE630}u2mrt;;AjxIcTrhy*uc3#s@Wll2B!ma`5m2mB9}FwBNMXaIgg@3;QX5$}39GgGcLi0X;|`?HYgPuJOyK969}N7qif'
-    b'cYGQKjYOe40Khmy)X0ee|GA!GIY`kj_f%|(F)coWt{@B#uOn`se4>>U%5nO5GLOH{VTg0SeJfq?_S>CE@jym$H)<P|oqg839kVVvSRX5k-'
-    b'TJQM3!G@j-'
-    b'%={?Kf#X5q^|K=(lNKm5pLpDVJ59*hcM(un{3x^0^Op4$1i4qvG0BwyFt=4V*afCv;mR_&wcyBv!Yz)4PgFRJ%$2B1DFHX6$5rGh4hORVlJ?%f'
-    b'fGavNasG+`V*4}C^|UF3Qv)c5AcfKjl=0S$0SG6$xj(1{QM0-'
-    b'l7&UvW87UeBiH!1V6E>cnl361w*M9(m6F3W?ByCf_o=eK00TVoebsH2vXcP|0ym5=Us!_n7*>025f4eM<DiFFL=GLGCoZ|}?&EAO?7n>4JfF)h'
-    b'cV5#w1rC;rRv}FXBL+r5&A9Tlbo|sn!gE9#CmU-10uO~FOR0aRzU6D{}cX;8;$Q@Ez?>4QLesFpvw-'
-    b'sFv%CymD=eGpib$DXU%&lu0lMjBSv#k*js;i@|@}3rg7fm&`R(RI=7wUh0U7{Lst?u7Qp-Cl7UanhA`h`9JB7B&H5{<r^C1Cb0qC<aA){Ub9^}'
-    b'ZrOs0HXg)hwU!N%g3P$^hI#U~F03M52@SalkxDZ9AqKmc1T3a;0(D0?B_=f7gj%0NL_A_u-'
-    b'W)*!3_~Vi_$%fMdYZ`X>$Q+eq>T99XMrd0sMWeq$l^1?_(vv=a81=m~&2nq;tbX>iS3^h)UhRh&6YT3ldSdGpP}PlErN(7#^FjCev~BKjMDyx7'
-    b'qA!OH_Q#7Wf<BtzHw@LS18@>lpN;2b*RZj=bA{G;#jG@>ueELsBuKua#SH@ZQn{uSJC=Ht5Oq=4Dr<Lj!e_nm`xodv?HLONT*-'
-    b'h8RwLDj_qb{*i!CoD|q!_pN<@8GILcWYf#B9$U=y6rvz=)de|0(a_k)7xXtCX8<~Rnxp2%~OiQ{C4&*3FFHF>T;n#zFkc1NRd5!KG<6mv*o+UR'
-    b'Uv{Of4ypn=$COqi78v?!%x#4l5)H4nUw?;n}>_5$FFcmV?S&#cuXA-'
-    b'3kI&{9XRt9eh&8Q8^eLFb>E=ke5!fxTF<HXwIhF0AFSGDT>u>5iZO3~ApN4k&1fp!_GeG0HI1)g?=K@-cW@93v1}3-'
-    b'rLyz2u6w*jDu$V#n6niH$-|&id0}8ym5-I#z95S=;ELPe6**`7?~<o6-'
-    b'uOVbqsdhPkES5`g$wYgvCjnB)cdNj?H^g_lR74uf!N%V16A|aSY5#r&6P?9>?Ah9{UeX4l&wy!F+?7XID;_3Kl+<EUN$+*dW(|=V<-'
-    b'GDG>;h$EB!a3XJvxC_CczWkWnERNd3Oq>GRGKImhh2&I<1D%wTRQJ!Qq)aR&<o_srX0xB8_dVDPn2+A-'
-    b'gZo2lrw#)8CbV`2L6{WZl~T+cod6MKGRp6Zd%_tN2>bh`xlj${h7E4Abe*GzD$5EqokONt3^8oK~mjig}Ei5eO9fYI}*PcUCg-'
-    b'z{J|h3Bt;vBv6KNrlzmwoBQOyS}7#7FeXY;M8JcE`8jy|HdM#%mLc0I|8;1>`jK@-HZP_^|=K}<HyCXe%-'
-    b'!583Q>es^}=(_mVPpXQ^90^(@ZEac+wovB)|XKzAZEhYVl;0*sr!cjn!-F>*B`*Nzd=>$$edR?9I6WRG{qV0;K_IkNL-zLH?zF3{f;>A0XJA>d'
-    b'+`jE;`WN3WhfnXle9wQCpBbe~Zr9NlucEKWg=EZ%~-'
-    b'%=PF3yIJpQsJ7{MVjY&2md0^j)WF*=@()YPlc=y&XSw>nN#uf_E%yh9x%<M{+$XLsm|=-'
-    b'Zg;{vS2JaXwu?P1Q;~=V%&(W9wzwEcquwG*42hxSSI1Y0Nh2n@VLUN7C=p(>{4}FxMH>Z9m(7PL3WZHhSsm_P|MiK}s4c;F6G8%{ZKnMf*e7X9'
-    b'E7hGQxuw9kR!McI?`7+)-cC%B_>#ddp{4G8qET7yR%Wxj1$7KRvIF0$oGdvx3j_rZ}xds!Kw9$~eE-H1Tx&LGd`S?~)oxRxx-'
-    b'|7qt18^w$mHf|6Cwh^k>jen3c@UW!gq&fzpqq6iU4c=-=K)ZoOyq-'
-    b's2y4?}p{d0CwUy4KUi(!K+vzQpG~uHo?^%(YW2K*3^2N6znPQO|0wiMsb%KQ4e#(u<2?u{>gURt$=zTe*ye`82c~Qkaf^+q$rkWb3;b{Q&m=+C'
-    b'6sI^&{ZI9>I!w@eo$hDv|)diD#8pF<c4(xHj5y5viILE0Dx}H)Jn28FMwO5ptQN)hVO?~2>$FSq%C0=?C#acL7mt(X$`n_GQMJ{;ys;IhxpG0c'
-    b'#afcWhV2@nBR8C;edbNo-'
-    b'?(o{39F1w6Q2MCuEu<pm3XbDkj09IL_7TS;2J(YiScxXZR*YiS{GuK)xBGPe7TGeTmETP5KyaWYCK^{_)iwel(>%RrOhZ|9+<T?9>8FXGf=8%z'
-    b'j5r-i_kNRDFYpjtgv@Un;(&BKqYJ3R#1(>AEj<p?Wj(ipqL`S1q}qK>C$kyF^EU5N$>%yPxU$<VL#KW{-'
-    b'ndRiDYO48XxWZrCp%F&xmvJ}kIO>ZWf~HXbE`-+C^;BXtmn$FBV4;I1*W*eWfudtO%>bWRak-Dh@(OaLpYZDHrWV35+}pp0vZLQC1;C>grNv<u'
-    b'%8`A^b|)KyL>05$R%$M@a!9Jo3wONd}asgp+~8JnPd`C65G541jz){G%yIXlV^Yaew6f&sQ)wP^0_p6^Pyy=Ct`v|Lh5zT$V7PgK+*}QF{H{pX'
-    b'R_ai%H2$imyTt*mzDVX7aqR`via@*XJ#qhJUAH}wlo&c{yIkpbYD9yjgSG&@CNMYljzes2GCe~aR$Bt4%k{JFc22D8jP2OU*<db>+L>UvJ|g`j'
-    b'wvC9E;(xR=qfZ}Az)9|`&3QxM4h6`LG=8Um>R7$%c1Cz*|0gI+hfr_%;?fTxnK7cbo%M6gqOmYr~_2nd|Wl99mby%s25tFgSriXrK>S+8+J6kj'
-    b'#r(;f(eb{e}7~|L}nIT>_7nHFQs<=DnDCb=er8H`a2IuJ!1RJl!0i!5W^9i%nTIA9%;AQit)W~jzqTHpx060v&2+P7xy*BdxB;L4Bh@z=6P1K+'
-    b'tMe3QDAWIdERHy%2L_acfs%8iZ7ov(tyea!Mj;PSMoTSBQ2OTY6ZYIKI)cR8ljXN@uD~^De+?(UR_1oilFk?$vEvyG&I`*8r~{nXL9=%$3{|r*'
-    b'+1yjNyCq7A?~olWlf49^3-7WqsORAsDGTrT}KN>Hk9{T^DhB5-S-'
-    b'U6HLB%bpc=bJRV59o3Rt^qo;8j1OZ(`AK!72Nrjt(~lpUc{bq*VVLULnG6Bps>cNu`f@Cw~qtbGteEig)<^|{H%z`_XJE%NcIK5B<{Tk^h}KN='
-    b'p_XlaZKtWft;5MJHM_mFnzmwmeHO#1sA!WRTv<U2X76ivTn(E4xjyY)j~&Jtd>rA%^vGa|j)soq1X=o!iNu(-'
-    b'Pyl9sWMkCJ`>dN;!&Y?DK4%bv91at$K|P4ux%n@mDeJl7&cQu7|J_iRB2=S$V8sMcUrThD**-'
-    b'2I?Fjo97OjLtt6Qr^rsWb%X^zFKGY_X89ylHuQh_NVm{Ccua{wXBEs44iE8Cce2AhvP^@nf_9_mNq|!(52prx&(_x8^*dcO*OmQ41%v)Zrvm4w'
-    b'4@38%tSLP48bO@ZA>71?%IrtePsy!x!Xmuw9C=EJHe=z+QGW!+>oT{qDaBwOwTf@L}$;a{&FX@_<k@-'
-    b'i!69LDRtS!*A^P=bx?pGOij7n&1$O10-G8=rgN_*;QV+inTT9p4jot16z-uRpbGww9b@`GL+`mowH_s+Hs-'
-    b'i>cJyP+r!r6NkOiZf7#og{SCR8Kr7F)X%7UcnPf4#^8*)VW-;7PiPzG^7(11#Q-'
-    b'>fJW%rp$QnQUQ{yq<oNGjX?MGNHg%@1Cy64T1eFz_nrAhxU~an%?Ap1BY-'
-    b'u3f!6hL(j?b5%G!#%$usJt}!u^rI8)bPtH?$H72GWJA<zLzT2BsAQ_)a?)EcW`-'
-    b'0Zq$NqxhT{kTjq19<8nkIo+g9qk*1A$W0L$WsH0+Q1}$J6D)>I0}nPgM3<gbuX8ZKm95o=<tVXIjHp9N>ds#>3&Ch<Tv5mg7fckY!VWxs+CAFp'
-    b'*WAR%6kUp^XK2wSGX1&JK6=;vUlV4c%Vv<e6>o3k#nYQU6-'
-    b'}Hy6}nc|JxG6Vlf@xQJtkLtC|LBjofB7aWE0kg#n6?tBR%P*AwQ!VuPHVql|(0#=lrlGa23JNAus!*(x*a;@*-'
-    b'YULv$fG5>Q53Da&_<iyjTIDQt^eDCu=YM$19O3Aum-'
-    b'}s*(^s^G=4qGBGy0&BNmDDsC`<XmzKrq>^njoYa0tvh?>uBecR(bm2NCDE&XaDj%fX`+IcbcbbWjtEgZYrWljFo7_GBq-VfsC>^O{YO3%6xr!l'
-    b'@vIUFIdB9D#g*V|CsfO29=|rlcO^g+|1@_s}h{g;Zc!kttm9fNrY0rne591~?e26Fk{J>o;>o`++2!4jhbE;bi#;tR*v%aC*k7)SV=Ob&zE84H'
-    b'V3wQ!M=mjczT*OWmedvEXD2pu<W7L<HQcKdV~YBUkM-M;M~dmV5GiOF)Mv#H-8$V@s_Ca4Q2-x!iJ0??)|r^ChNNnQO+<c{Zf>Sax!C0%{E-'
-    b'QKyp`^hrftrcLDP%1<2gi2Dya!au)`_%xXCW)NbFBR%L*+aR*1K2K|3b<-6X892`-#6!Og&-^|N=b9zz8@wsRpg8quPpz8fjHyoG``NZH*-'
-    b'3BU+ygZ@#Vv`Ax=fq_e7umGF{Cii<chT=z!m-H9h2U+i=JiAVvm(j2UAfRufo96rQF*rZ-3i$$vt}-'
-    b'0yxf}At6=TRcE@kGom5QqMc&jV3{K}oDW0>WVuKS5*_~C2PJqb`y2R>(Pfb#CTy9a)!Epft5bkfw}OeN;Jg0TJtVwzbHS8n7hA?I!=ddTa{<G$'
-    b'WxEehmgVKi4YCf~)Kv4$ouFk&oup22HRU7o)j@JookC}qVri0Fl#2x?P=~;8u^qBxCH0jplOk*I(i-'
-    b'@hTHNYcJ08}7RQECD!TDMKz0P@o7Xk3>cn*uI0|L&Yh$HMx3k$G>fVwEMs{)-)Nr{P@WfVRlr?v?7?Z%yU-mb82?&5Zn8wvEu;MMZbv6(C^^O{'
-    b'CsK*5ww7;e=C>>Fm7x&SX59|tqyULoI$f{(9gFaKa<EdI4;Y+s*|iN_UMRn#m|X4Jbuc7KNp<p^cT@Yd%h&oZHo7L_iC^|tJ{v%NSt@S_uteA;'
-    b'@_9MXdnJbt3nf<s+y(`?6!iV7g4fxs5gEWk`HqJKd6_?I46WHuT#6QqhBkcR%1lWFA!lbGL?^a9ma?L{q{H&p~H>Z9=Ela~5NVABO(QX8+KV+A'
-    b'7-'
-    b'BRCAFyzZ049H)b{BW{iWg@D=>sx+@g;o0fKB$NMQTztZ>e6$pK4D!gq_*w`^(Z+ng%zYkc8tmBjT?N)~O3HA4u8=>|s^5T%rGPcHQpbib_eu@4'
-    b'B5=W^syO?WBgvPk0mBiZT})An<N4Muw<r!$8(zFIJ{TtHG8&VJ53(Ld{hZs)pi&7&>u3|`e$7HRUjWmWDstm%^(G(}-W14-'
-    b'$akq!2ZYmdOL<VA4_sc+vW5&YeV+?Z6`Ry3>}}}0xyc3b308#g9>*zu6-'
-    b'Wr*>K!{aZoL|NjG`JSTI%q^!jmK4nCVr4CK!IxHVrh<qE**bO)YW=GV=??S1EwE=W<SkBdLIziDHV%FCaGx`JL=%(!_LFVH{>0NB4-'
-    b'#<p4cJ>>QdHN`}zk2S@>pvy$QO!KGzH(FX9MxyCLz61BUL<WIh2B?S2?@trG&B}H(KEo*!`rwZq_(az|(=Q6bw+BS-'
-    b'S1$A+cu!Ed(PhgF?p#1SsppK=Qb$m!t-K7{dD$*5FuR{?T`@v|!2ZsEBbX5jRglKk9)j**yBg8Ivt-'
-    b'@sex2eUP>(xoU{adg<7T3&!ZiyB5mUA3{PrYpqHmOdF;qKO>0_M_F?;fSy#@8Ufuhkk<tkek1`A4|I7?7|!YZoBuVy-'
-    b'!zL3r5Idcnn2VtvL;U??zh7ldhd!hQplrYsTbF*^a|GU8jyjq;sH6$Q+T$eH0xmX&B|t^(!&hNWm~s)ZxFM!IL%29=rroX&niGo}sSE>LY^N(M'
-    b'!xOs6@fyTT_qx%#5i;sq7V*}Hzwy4`+IiQMU|PY`kWm4;GrVu~{01e@PUfoMo)x*?KPIX&M0xnA9Sr$H!Rv^lI{io}O~oB;(B$K8kXe()1#?DS'
-    b'HbUrS{kqsH<@8k2}*{BvbB7P5n-t4Zq0Jm~y-'
-    b'mqFRGj1s;Ci_JVU?#H@*ZtyI8zD)iTOeBztDEj<(3}EpQWM%+4Dp)L%gW)Sg3LEvDY7zWq49V~jE=Q)|qzkq?<vs#t%ejVagD_Ke^w^9Nyj4Z$'
-    b'#EYBjQ)A*DbS?kCBaI%fvJlL-CRaB6gD5}7g*uG7N)!G7l=1|&CqsR!H@Usrb1rD27a$2qN6<TkoZ@W_eU~{29bZ)vG|-'
-    b'{F{={SFfM*X1<(Lg<Qo7HDFKm=8to-#6I5qt|MWgRiEq7}q*ugFr>u2dAd)WNSa?rR`@yx!nat=+K15wB%Kfh>1-'
-    b'_`aP{Z^*J)z{NR@<EirL^V<59kmQ6lEdmB(&&vw`>5IVv1Rk=_UO~};(N+#dv_aWxMb4Ih~@jn<IfhD4Y)IG%#utJtvt7tPx0!~BdkkXiI^_ZF'
-    b'5)e5lf$nYZ!{!jaosJ;n4^ne+8VQ#)i{a9Pnhn6gS*?%lF-Ua%*OtWZFQHRRtX!B@`{!IrtE9y?R8QS$5c6yn#<q=mb%kU96?lZRR!R#Ccv>Fu'
-    b'|0o}1JN{-'
-    b'eSaG^q#R~k&ZNr)p6Td=bK*02`%tT{SpRK~*v4FCd_A@6PqNY4H{8@ZW7fPEI)j1G)kQinZ?52&9m~#r;s={q<Hh!KS8f=jpH@V>;WGPKT)F9Q'
-    b'y+n__>4t*8$TMKTEk}5A_x|?9Cop&jB~VHCP-r<|PPbRog=pG#?irf6M%S%5@hDM24=p-'
-    b'hOl~?H;RJAgf@=&Ou{SBp=1>%3o2Gr45d|A(WYFl#8j4<8J}=|gJ0$nw-bzO(^|k+m6Y6!|?~s>*@cO?W7dIaXW4sI))r`g$!r}WhD~Ymth&E7'
-    b'cdze13=+2sW?9oXWD^N1~)b$%B?v`V)Y<TkJQCnfj%<o)6!Z|tI11NMQ?BIx_5Qu&EjFhVrShA-TBc_0ZN73JGCKVJ1+AAJ7Fx*37pfrJ-'
-    b'*UQ$VI|}#7v)f8CfvUzymccoLG_^-'
-    b'9>kNsaF(Yza(5V`2(cblmG*q*$*G`L2RW}Tl2v!{JpGKz^D{!`())O&&s1dtS#5qy&#(i9krNVA51L!cMhZVUg$+X%}jxYDM@vIBZ(3{S&3Yk7'
-    b'I$WOgt{0Glgo2e*7XZDB)88(l>A+JRx#C$5D45yqwstyLg8*=sB&T-?H>v`<>yRH2)!sIX&l4AnS+I#Ti5i%oz@2y5ksut7#3?-'
-    b'g~Mf033TOb2iKfr|gl>VAM)d-JKb89yPBC+8-'
-    b'My;fy^Ke#g`onVbt9PGCU{A}I(|!#+3;t}=;vk%l2r$>l+se;WDg*LKJ~^>rFEx8Rp8d7|v*H=E^qP(SYCi^=X5>bI9(uOr>WZbsnnO8G+-'
-    b'zmW?=Ozw0)O{$Fm*Z=5&e;Bi0ae9+d1+oKDfF84vl4uM8jd$Ov&{1V`TLLtub?9ET74y((1%dMY#lJAFcd?BM_3|(PisZyw|uvBeM<lt$T!_*1'
-    b'JnO<{cv18^6=i1&(e~&{$eRv74+<0R&x*BAzAMBX5l5z~-#?0n?bb_1X!c8Hu=`Z#)G-'
-    b'tjv&Y8f7PJnkBV;xi+cT4G)aO?qRE*hu1&a){Q`<5!NVaody$dLtjr&EpxK58C835p+Wo1%--'
-    b'r?E2@Tv{%e1$cpCA1D;TIGkXeKUe8VNzqX&eBC0$K%6S~0;;pdk%0_G-#$2q|uR-7!s0IB>)6my=-'
-    b'EH>N>O;UGC`)~EzAwE|`R^TTOKcP<kR%?Z_F=__*10Wowdv!?RiVZdu1;<1OtRm(iq$c>I;)2!ic2{4PXvGU!W(b&q3^WaJjVPN)W!;w7$>4)8'
-    b'?T0%zC!JqWl7PNb80+~51zBQvm1#YcMU%^Ld%^y>Rsb6Zz0DG32M;+Ie8dDNw9nqN7ep|$ZvuYK++j5QoalmZ>$qJ3)%vj(_YI65xf9sRFrn=g'
-    b'+LP7ue!l-'
-    b'bKyW9{R#dx~VIi4H1Ao*sjNE}sL%bxA?xD2LSJV$N{1EaCY?F(ZiDu<53_w4{EgbA6mqU&75I+pDZnMbklB<i<O@X?>HqVNV?{Xct2S)0sUAHE'
-    b'HB+I?}>(?6A2SAUtUV4ru9DP*9G~MV1qqwpCtM&*_;L*RpTkYd!l0w`&tGZb`W_+0h!^1;s#8JS(1$ZTfasi}sASwZe^Bekt?z0F;;cMgEzVo2'
-    b'NxMrA^@$SBSZ@VVfL~CJG!{9`lcX{pwa-)SwQeDS)Prh5aBk}Oi-c<r{w4rp9_acG;b?3J0C9D=|WY~Y(sO5)egSr;)W-'
-    b'>$UgCauy5f?kU7XP$jFOO2_>o|Nz3AZ&^%o5pT7BRX<l;=dpv^e6bX<QxUVAD^+N6WRu9(+Kjo&VHz?`pH?#RE?39-OQ#eixtb(f}C(-'
-    b'Tyewok5Fou!geUSne}zw!;{!QSAp{Xi~Hv@TJ1)$yYw2`y)+5({R3?%<&HHv3*Rx-'
-    b'#6o|RZt%pJOr8RaR&0!Xq>#a%JfL*I6xIVW%c1_uH{7RCj7V<(S;})HGtGB1z^UM9T$b?dpPV0UdfQDL5MTS#PEG@XbxB|TVTeCEb(rSxWM@Rv'
-    b'wwEU)hY#s6#NB(1Sc2@L&L9lKjWaMoZE-'
-    b'1Wj@B;Ubn{m0C*?h6*pvTAxXN+Z3|tEi2JB0*hx=th<Y+LhEDo^G~fdFKvdqUX0KNHe^eGwTS?ht+fMWRqV0sH#cxZSAS9QO`6`IW$2^mz;?@6'
-    b'q;*Is&Xx<{$RVN~ps{{9LVRi!84uDx#FBXc!K0ks6Rx$O#mTWN#yYI&ogla`;3Ev!*$km>9^RZ|I%K3N_T2J@{`ZMFMJCYN*x=!j68vIjKhItB'
-    b'oZWiYvub2OgC`PQ?kDf5?K(#I@SkGW1tErM8$qP~7WLSJP(K+A$5IYlzsRlV6!Is!O*hh)t*AR^p%G5<>c)W57@I!QAr2|q1p7AEto2EOlw@O3'
-    b'K@@(Dy@xYHsxSr_qET|I4kaN_Psh36H48Es60`UuEi^%9qPXwZ1-9}&M0DDKeg14r0p-'
-    b'eKaV$hw0GN%dJrW!oPzqI&;RV#`Kl)UP`RL+R)1}5J?;Q?}%{W`1yk+$Tq-xy9)sa@Vp8ywnZnH7vSEfzsDLTYWD>Hru?i6iNP(n3H>Og#Mq#0'
-    b'~!(CazwHX>_g9@m>=+oXajA?f7JcDk2QFg>uR7Q-3LgIYST<#-H@9w(H6*<K<<S-V~Fbr|@%F`YZ2G+z|U3QE-Lx+Rs|n0XbeY$bO=;EA4YT)o'
-    b'oa@W@7mLTf1Ai^~~Absz$tb$k=?*0AC^_D$7g}eioqSDBjA+k?J_^{y<Tofm7*&f$2AF?0E{v>gjmspM_nxgHxJ`1kDx9A;71?HE*nP&QBT+k)'
-    b'fTbMljPecK)WSmxIy}!YEVWPblliZ=<rg$gVgCQrCwP$RyLq07$k<{P!lR<-'
-    b'%NZ$I*wK<4<>584_p2JL|WsF%)@<d<SB)a@ZlDvuuoVzt^%n{gA5pXV{Semf-P{rR-Owt7C0jtDE2)^*9>6s%t@noSOBpD96K$^Y3IFL7*n*!@'
-    b'jj+NnHrU{~cWc2-e1H39Ugx_>D2nyks%!L*Y)I?_Za71+2n`{4UC4Z8lH?%9L%oz(r9tStmG%QnM`jy>5~-'
-    b'(hiEr@q)vE%mq0`ZXOGtNF9n**KC;>y?{-o(8!>v<1Us^vBu6u2TmsK)$v-4XQq0?*5y-'
-    b'$r1k)LUwsG{9t!9(%y?r$YnMg?9c)WcVrmS8dWx*{^$ZBfgIlZE@l_yC31(9@tAeoDwS9x_1h$;-'
-    b')cMk(g^C9Y%e2pUINDvnJoyX%5$AuzHDdFuhNngSE0n;R@RM!$8Y#kea91*Wz~f4oJ;%DkrdOpF?Sb3F;lsB{^b@~(qtQu@CgW3cpo$#SOO;QZ'
-    b'bGf2An=1grI+~h#r$g$@jVSB!L^Z1dl+Tg(cx(KKyLD3%e$^aZ@)}jCGcfn7cE!o7=a}M@*(K5c31k8XCuhXnr}+ERcyeFqy7HBRA+FI$%dsGr'
-    b'yLaYXcB8aV!87<ScA|wCrY3zM9`P4gw_-YKh4zq5ZJTPG<s5T$_eJXywFG2DKh)%Czif+I?yoLN841rpLBo%dZ?~Ij56|Me-'
-    b'?V>_>O6G31}WPNUZuH+U0AwuOtP^GJv)(d$%Qe$H7xyp$`o%Gb!hqYtlSHJ&m%9;>9uFL4rcJ=-'
-    b'NESME10IxixH8sk20{qPH6l(zXEGjri|0)8T*XyWASAo^8I?Q#Ijrp5m|5kLEDed>J0sA%2m=mzFv6uMvmKQw^#Re>0h?Atjk1$3GqGkBaHj_?'
-    b'Rokgd=MfL=bxia42>D(vt~qNmaU$gr?BT>4UW)CP9u|l9<Y#EErt7n;uerFOK;4`FE^U>1Dl69;yGd*RP{ZX<*XPD1<wm%A|&$hgxfdtT)lK4l'
-    b'G^^{&ug!fe^IE))EJO{3i%MA1EP<Ul8rJ%kbvKAW!{;rOc|i|aln$5SHL3&K?|Dg9I)YEZFlpB=L_3lxb&Cs5f_kuf|`Z5ndFB^R}cz(OFjl%f'
-    b'^x|<JaQWc_tT-'
-    b'%oqHXAKFiMZzv>L#1}@(Y+%wd@>{W7SEBPnnv)$4wJrEMDUdCH{K6M5PAeWP3arITV=e85dUk{IPOrxTc6;GCtKDGhd5@$82*9rv*hVV2K-'
-    b'%P~xNoTaz{>F+`%`;Zj!si3ZvfYF^YND2NWYr{wH*?A91@*91^L5o3iHin3mUQhWr1n72*?quL<nTW~=5}wpve#%-'
-    b'5b%Ga2?eB)e7@~Jd&2;Zhs&bOeltl38FHh8pJjMtzus2zpXrS^0wi3U%cY~>`%BcDQ<W(j-'
-    b'CV&uLiaA%P(^#c9}<k_6NyTBrGa?I9Rwy}3Z~V((1Xn}+kQEJ9jr6~mAMEfr#NmmP$}#Ltbh9j>@pky?VRp1Xw6~2z!p?G(hL-RS2|Atvz~I`N'
-    b'4rfu8CbeLg;f6~1mA*W)r80`K5I*HcQ^j8xcZV0RtQ6oiMPp<XoTVvg17X7$aV6OtXe)1bR4spjS1Ez7F;v2{Jh1U@J4gA9x8ZlMBirM%_!HTf'
-    b'!WJ%DhtDW>EdOUSkM=|3;ofV6jVXIg;%r(^Uw-6vg|%Re1)wCX>)*MoS?IzTGVcf$WCD_#YF<__-09-'
-    b'KHw9kcU$&pT<NwCe4)uIz&fg5j!dA2>8`1`RvKDGk$0-XiQ*&5aP0z93l#2YF5qLex{4-D3Hl)xYO#dJ{LB?+$U)_aG})<#jk5;-'
-    b'<!yKDqV2}vAUrUwIa`ZHvXv0xRHr7f!&lQGE;#P1l7N+22<(y%-'
-    b'grygK9Q<X`GmGf8a(jpSiRBOv8<SRxwhd0PXO6QsClJQOg$K{3)sL)=ux;K{Zr^K5F%Gkq2;Std*oZfuu^g|hm=?#XUZf~6G}0BlWv1mUtW=9j'
-    b'VJD=1f-CSv!o6<_GiGSIacmCbfOTJp9Id!Ar3WwN{RTj9K(je1H1NOea>~h+zEqYXIVR=-AdexGVj~}lwR9qEE8rQ+IXi#R(0W-'
-    b'_wNLlnhadR%B|=9(O0GIJ9rP7U=hyC>c?8upgVIH1N7JEn%TdZGTgeOP?jzgqpF+E+W!YAuAK*v^PM`@dwrFGNdL`42)j`GShqiPjl)~<fNlY1'
-    b'PDP$%`&iqC^O2sEx2D27C%`f^AtdgG)ZNa$IaAs0JuT769+<ohJt|^{)N~Ud`)+eymFfg@HgSg*_twy=U)`I+D8M5c^q!F-'
-    b'rd9Wl>=Kr5tdMvxeV+Ty{1VSl#nX9dE2Tm8(w4#5ppY<7-'
-    b'QviKngdZd%yfa;UyxmPT1Cf+f`o_Z)By07DT!0vo3N+A<t4bqKx;xFH(Kivh1vcDMT3(lWMaX^X5bz_2r?iVo3$QSZIWj)ak)&LF$pDeb}A&CI'
-    b'|)*9G_&WSDMYYiJRDLT8qJWZgC68w1>PHoT(OgVF_;SpMp-yJuRC>oh7?anL)vB-aWgw>bjOY)Ulvwd)2#~>eqMMC2k?vISl09t@I#L-'
-    b'G1#4{IcPVit5kWxOF8-'
-    b'TEptF?K7RJl;WJaT_Ox#~k(ItY<SCYBRzy!Pw~eskQ)@=8z)h6i%8qGUbgirEj#nq4S?yrWcjRr4)RN2gQE^cubWIfFw?syFp?cA&@$yO&GS;o'
-    b'ERC~aNzca&0!C46>TGUbsTuE?#?4PempGFIIUe{<wCTe}h+UQ4EfJQ2@r-5MKl&^^lf-mjpxr9AVj3dXdMs(=S_Qfl6UH)h6pRFh(kBmKj<S_x'
-    b'|5+9b9Vce9)FRbbVmn;WP>I?4#9`i>^XLPpf2}WJU$XiG~LkCl>f9#q*+c}+S-+#XTRP4vB&rbL|v(mf9(KJ1Fa^$l;n-'
-    b'!M&!{NJAL_kLr98DAy5G<R2K5O;3paGsuWr+q{qui~mBVW5WvZic?N9;cz*M%h}lu?Vx?0Pr~^5;`l-'
-    b'3Wejh;>V|0biBu3+biWu=*g_W1j+rb&^5u8MTZ1Wn0XG!3}mbX(2kNHJ^&=5`_xR*4n<!Z@y_hYrenQgF#CzKwi(DZFihUj$bC_(O;g}W4ha?R'
-    b'>}MTO#;3zo0oXowuXrG!pqbh8GZ_e8Lv1g`jHEowCBvm8<jgOu8njes>&k<hoAQmbSqzgO%@I(s45Vf$buvedrDPbwIS^Gya)%NwmbHJ;=gytF'
-    b'mjjwTfRf^0;auAIPHY!zS)q!Jvg1K^CufQBjg3b!(ipfkQW`AM*F?l)Kw4l42tP*yEzP5KwjB1fomw%F(rTsKw0yxb_h(p3kM{G$ztKB2qDPU6'
-    b'Ub(7i?gBL<R%^YsXAq)sh958m+1$B+^2!(Y|c_#o3~56?Du1j(H}WX$NI@4a)xgEb%^1u@pE&N8pi%*gGH8CccJT~g>0Mo^P|xPlR4fMT{tx#+'
-    b'3q>sUF=mOO1XGveZcvo88c71%+=Cl>{Vk#!YZDz`>K`+XRa-'
-    b'V`)6YuJJ&8AWCX5Ljy;&^7i?iZqE{XEQ|PYtNjOVUltDT@Z(z8gs<K{{)5jatAFXPUMy2sf-'
-    b')yrR*3SEvd%gSk#SRshjTAtRW95Y&6AF0vi{Nlu@RiXOo&5k^aaO<1t2ZZ$wrl#!9m~2`nB7+qA^3yakEsj-sX?OrBig5F*Je+pB=~t=1IaFZY'
-    b'0HrG)wB6f8~O|v^?^`MBVLV;vOy|PB;$7aMCDDXB?0BX%OzD(6)~OqbbwdKADr7@`9>^U=OMS(Vz3C5_^^~W`@t#tA*m+Tg^wnLZz(#p7bd!ke'
-    b'0wY}F}U=Txcoid2#g~gI`{njq2JM%fR`YVhkW+u(iqy((iaK3PElu^&W@u95NG1~6m50_0+;2`)TL|C8d8GE(Dt@zhxysb`kJ=+5Km11OYT1Hu'
-    b'=_Q=9$QgPfLm=e(65tpb}VcqKsrW%ertdk;4=G@V~^?po#=MDmaKUA{{4PI_JipogkOnUiIy}Fu{-YO5e=V!E6p}=NjZoQWHh&fc+M9e_F~-'
-    b'vS-'
-    b'!xyz~@J7JOkK4ogiSPSMFLqJi|8Q()HF<#(C_H`_nvsDiCA3S=N)x3`r3WMEu<6U|W0hb+3g1URls!<m9P@=j8l}x+m!RPf1vvEv$!BPY@|oF{'
-    b'5V;I8oMju(eY4yvm(k_8H45wYhN7udvgxCl?Ut?t+s0Tx1^HSXZs>%u=OUpX9>%lhUb41xsIOC3yL=++F}bT^R#HzWl~A9};(S?zV2?2wPT)Te'
-    b'eEd$rf3YEgFXF8S|(i<^VWgIJwPIgGN)qCFt!&1g|aKA*=1;2%Aok@Pv<k3xg{G{q;ED0&+VxPJv{sM6{?-'
-    b'MEP}Ls5xa#vV<*+;tpb(jD&R+)yQ#6Hwc|#jmITkPyj*e#<5LDmTI61Djbuk+&B5bNS+|NuSAco-wSlve}rquWMJiOp)}nMoC{6Vq}|cBBSSc`'
-    b'p@;5XS>9b`;UTV-J}{9VtVS{re*qdoL1*!q&Q``hz*cRcTfP5mN_XZdhSyrKj;{H4(r6#lO~<OytwVg&)}qqCbxI$1sd4g7<^r1)Q-'
-    b'm}?Qsm{DGna&{bZe`{!eCX%uYq1BPWqXdRJy#ruk9A|8N}J3#*iQ!M-~o~Tt-'
-    b'|o_EE5U&h;10P*LYDV43yB*=J7cM#ygp)A4*{&bTRdD0s4@(_b{;G>F(d_gXLH&s#=|om&W~dQGaATCI<y{vP^Ct4^h_gbmzqJOg$UFmUjLX)!'
-    b'(4E10>R8_Gq5o1q40CTwdLGnqBE+*ne!co6xH(DSPly3l$wd)=K9GB`G}v2f5Ibdv$e2D85*4qYP`%{wS2!yQkT6lV8!j1T?*8<_?q^M!inh$l'
-    b'+7q$);$3-'
-    b'_z3Im2Wf7`!R=hB%aajq83gh^T47VidS23rpdeQTkdn+C3M`=*jX>){}Z@c>HoKg!)Z_sBk!|vGGsGhCD8>ZrLs+=q7VgWxJPcM_`kSq~cm-'
-    b'N;{+EAQm6u0uD%11qV+S`42G~Y?X6^Rms*bDkYm*sgP~k^LJK-Y33Q-'
-    b'hJYOwn@j`k?_F7)h>rs1{Ej=C=>R^P(X`k7+XstHW*9dvbj?t>V=3C6wIycVWDoc_<YV<u66KpB&4%at3lF_A;W*gx9lASWyUv*G6Z{QI0SW6s'
-    b'o&eL=)|4lzQv(%~_{wv~0J(i|@xNO2`uS@Lt0iU4feT$kg8J^L#LB$Evd%eyf6?6$fMwxTktX0rUqV2>fhs?9lwWp1eaVFw4wu)v47aL?!CKyn'
-    b'nDJwusdy6&$Cmq?c4*i7V^%Yg;+g&x{UPB05DCH4Q)glVr+Bqc+{;1!4i7ZO7cJND>KqE6wO>M6A8J9_r-'
-    b'u~Nq<*=nh1Z?%?1`?vA|~G@S`G40N~K46@VyermtM2I(uxn|tqT{AZuEUyvE!kx1`t=?061)$D+0gxv@9r#MI^>VA~aEAkz%S_AJk}6h-'
-    b'}QZGktwRXzCgXZoHiw%Af>_X8p>SoIZXeVC0%1lRWFs#r0&<`lbL@7mUM00ZM?qXvRsW!MW8fp<ZVKUA<uGh)<z~9oCRVcXcuK>k0punYs>N+`'
-    b'4<BFhtV8f^dzp-'
-    b'#TervKLUDv!VxdH{VbEvy$RLE2z_W?%+xq{Y1~hznveMs<W(%DL_@q>=DYiz)qgEK8*ZDA;Dn}h+F_ds(iWw+SWYS3&J{{v02g@h%t%E*PL&91'
-    b'cL<EScLG`OBGkjUcHgB4yqIE+X@sY)Jnw`z7nw2gG+H-'
-    b'<+mN;uw#DY%x}#GTamrLrdfaw&@S5G1Hp}I9SNj)*bAT(fjiZ>Y7{x~My|Y4muaK4lfGg~ia&ff2Xku}PR_AZXe|w7npM2{(@`N_&GuVBY=cha'
-    b'=U3|A@m}6XCS>684^1uIci3#3)crw`A48e@8c!=umSo6^$K0%V5qpZZiq$X@e5$Ln*~AbodFU$uVlVPR*y-'
-    b'%6%2!;1HS~K`via*?Hb;51=*W@R<C=P;Rtd?=BT~{|$yMu9;(sd}AgW`AbdA?MbFIO%jh0{{DBOYwb~LQ$v<P+5G#JHKCa~UlgT;~nK$IZBcGy'
-    b'owK$uEic6T-^QQf2yS0nk!YpMEFWk2&OX5pXfEfPb6&cjQ>rJljuS?a6;)@J;X)G|rh#f>zWtyX2(AY$Zr;&_A}<OPe_v^)fzE-'
-    b'T}r&~c{nCCmRLvCm2S?{|Ind3Kldyi`ay2Na2_fexP1;4)oWFa+c3&2!6rCGS3+km}FD7;{6bJ7Ay0tH0-'
-    b'8=ifX`@sI0NWgpLZwK(YIz(o%HATi(MorG}6fac)<p+jmz6*%3hBmvlT&&n-|i%ENp;pri5x#@b^Fq-nf^@4t@ogC0)ITd$$%8v2tod~3xi}o~'
-    b'OQOhQ^U9Yx}LHPmR$chaMSce4oaklm`Q5@ELHPKy+9m!MTBS<9w%X<zYVEAksmZ`Je2zhyx5!$B}SX9i4N+J4FhTxwPK{02ITUM|cVibh6dllX'
-    b'jhBc22WK<Y@0?!W(9~cKWH*3&^C_imN3hPAHBE0Xz{-lSLhfS!=&@}M(zRuZ(a=%-'
-    b'X6M$u{qaDK{A3B1%{ms@b#HSCHbFLR=bBS%*qAwbISk@<=U-$h%WXE_dQn49E+wCBNW6j4P+m4DmM7ZVF=^l3Mrr-'
-    b'{&rN+38+QsexIjSj5b3m8SG{K7qHAL)@)-rqpT;g>0vIRva(8fcTj+T4p0fQ>z|3Z+3p6Jq3-'
-    b'>=V1F6SrE5eri6J3fBfn|f*&*$uGogth%okv4H`Ip1dPWb~#ga@tkthEyEnT%v)KWM==0l^3re9Vl_}vUrtS6!Y|#Wlb6NsJwIP2Rb!0%$zDgW'
-    b'~0voL+naI^T_fq0rBV0>T>7xTO@X)Ax-cAlHdgshR%$gfGefYk%yT(mwMM0zp@}f0f=!*ZqsAAuiY;WV5#dPZ*oQw;;){c7{|6OCH*O`iG1nmE'
-    b'a`I`L+T{Aut7pfqI8k;zww|PJ71vX{zcxy37neFBI@U4=SG@p(;Rh1^D0tJ9u%kn7U%7o_X4^vg;WyJlPb=8Wa8WEX{j@$C)-'
-    b'QZ^!Of0mkvq<L0p11ve<tgfJNa6DCrp-'
-    b'>`kJD8gk5cTiBk?fVP<MMxd;28Z1<CT(}7w6WuarAw~eI$*lyGVn72~hUD}NgGE9p&dX*KjD)0%g=r`IA@9FyXGyvB|F1yPK3FQ{?+JJs1y$qD'
-    b'8X6etB4qQI`UOUx*?4f+lI323we`FESF&vE6D`%WOlO_4I(g~X0DXfgyu0!6>pa0h?%Y4XJ~ozzp|Epl%0GyrGqs1lJ?g{a<1xc16UqOp^xm_u'
-    b'cDcrXk37|x%YYJdiqsb!{)a|Lu!rv+$PcmH*Y5+QcoVPo!8&+19g8#fWPW-'
-    b'>1;Dgeaf+(<gBo>OeK}JoWZkenEMrK}6H9)6mNfWRvE7zoz?`blGv5?Hk{v`5cU?T|81Y`N%&vOn7M#BPMp<KLE2~bfl)0`vAj8-'
-    b'Kz~UrZBY!7mlz6G;CW2ArTiKY_>ea{({sanObWVG@jRJ>PtZY2qQc}vcp~jwTIu4E@Q838*$cWl)s6zdoF1dkKcGUDzpzUbbjz|5e&5@g*!E%r'
-    b'IHgA=TwItQ{y~^yA7>rD_g2XW+W^%<B(U!vxS8-iRhpt<4!rxL90o#wa-'
-    b'DdK?0D5_fhDO*|F2E16ZNoU1&{0`S$J{c>5uYj?27=Rjj{yrfuocDVKZouEP)gS4xw+;KV-ETjKr>9vajogn`zDLd#&L(7QjuB5Xf-'
-    b'D%{!L`xOO`GDND8WVtH}g6FI0bVb&(duSwyi-o<V@_B<i+g)_%Hj&G{C(pn-C%2PgE^2}y!|>~jQ4ADvYBr7G^58=5Fjeuj-'
-    b'u3&pF}>Wj}5^mmf?!u{@&Cf3iWkO3~ZgBa+NZ&4P^`>bWL8l=O7;7#pP{y<HBb)DBSu{e(QgX48B{6#6)F^}eYYGB%M>FVl~)1IEs@^F_I+b_J'
-    b'})2aq(3U~j-U)&GhgW{=^l2%Tljc2gPm6`y#LQhU5sXlJ~VWuDcKZt{YkHN*)|J?h72dwyJc~ws;(wa9KmbeV&u_lN78)jkxI+4_5xngO2t-'
-    b'_T`U*364a*?}KuBSukS~fSj4rc3mSW?aTn71_zLZ%vX;5wQnp9_Q}#l3gt(|R6px7o=fw=QWo825F8S|Axv;QIPNS-'
-    b'4TnP96{RVsjQQ#)&xOzCtabU%sv2GL>SP7qsb4Db)cOj>G3J;jh1dt5^na1{|EH<>!(;6ktv1s_U@eUyCYw9B*!*nEit(Xh*w*Fri_8y^D9Gp#'
-    b'@~TqReTSWX!Iq!z>7P+*#>-<>x)TIRGwJAxcWXg4{pZyCpp2c4kj+1WD$|9h$-'
-    b'?ua7g2v1G?iaES0FQi4R2@d(y;boGa!_WeL6eswIL$wB7cuB;)h9@miI77EwT`f$k;Y`fSzleK4~4sa#*vSabs9V1<uXqN8%3z5{f;r$VtLVGG'
-    b'8YbOcVE!A7}3*<t~oZkTtptTv1>X!BzMKy8mF{Q~P&CmPGolyQnwIi5+M9uE|>~Z1ekdge^?8YaGm@mA~7F@VJgnMip$zQAbj97lpm^3)$pl*D'
-    b'iaHI|{xc;jQL8+nM1TraB_0f+eHk>$$*DL5OQ^!~pS8|i?a%-w;5dFe<c|A#*|Lk7{FsbemDw%hv1ai;0-'
-    b'cOO$#Z~|77ciR|3ekB0B6I&%=s__CP8wx$C2R%FbTXX9gu=w}%c?R*h-'
-    b'?}YnK`BrYS6IpMK@(R|DMnPn#X!MQ!MIo#O>W<Xo8=1N(VAF$lY1&ZpeY)kw@N(2%R}*Kk)pZF5;37MTY!ydkCYp`&pW#b!_yikqOsudGldZwe'
-    b'?fj7Knq8rT7bJdSKf}0@ks#Mdw*|hBwctc#MPd-'
-    b'=l`~yVDO^xls?2eUuhCoG7ZSx$*Eql+Fx}rMYb9@WVG!YVwH|j<skCI1_=9(Tr?$wJ2c}(b5@L_Bve(*a?xG#UP)CIc3OKjn+Y50-'
-    b'g2H^C_Ak>bN6L0Mz6?ogyixS6D~KIT5#>q2tY**3eJki6^NU+|yYuwMwu;;JcgAI39EK)vM)WQX$kLKgsBKC-'
-    b'6s^@dcl6?nOM?#e&S_7h|l^6D_ckvl0&&F&3$9q*ekWLVrHJp>yQbk!akC4Y!}g86`no0v_E8<_yMsZ1Uj>CT{}wh2H2^2u=kK74uQh2Gm(zQ6'
-    b'xZg4xz_#$9|W_tXyu8nPo}zb4LJ}EnTLJkPIw~&v;KS4~COcVks_R`f!M5>)KI$V0QCD*i=0!A&xttX{hqpTFF)8=bakSHkK$(&)%d3Ie-'
-    b'*cuPu2M`SEb}L+8u$CEXWwybQ)(FJ>cQl=Bqge{MJa($F+0^G&>?T3ka={e-'
-    b'b&a>B=Mx)keq&hXg;Vr6=SDXt?5ec_vy>d$D&$shinr!v{;UsvX7AYi_?|3@gRrv>e!mryS!(}p&A^St}XdiB*7pk~VUN^oeUNo-AfVGjC-'
-    b'8i)R_F$uBLg8rRSWNFC`rTt`y8a3>y=zJ{C*G#&?j@A-'
-    b's8)u6KozS?_|N3rRqBF;BKz_#tP~%tfjE@8vkmRKE%fULKY9`KnR&jhYuUI4)!!Id^h4eqHvOW3_116>&&CRDH|GqE#W+|>eXbr4_cyiYwM2M#'
-    b'j8a%~E$r8+i`$_lHHZD!F%^Sr;Sru#rUcz4FQflDP_A=cGH>IL@47$U+`+2;_zCdFD?+7k?F{L+osSg&h;F!<%*VTRakWRhY%pL31N9SyY3P5N'
-    b'-Z%+Kd5m^Z6_1t9dT8CN2!8+pvb|X!Fu;8`myJyGT5FP(@waC&tGgS!#1vi!BP|-'
-    b'DUx$eO|1E(pG&Dgb1fj8PLBD|u@EKZV+hzpe{q|3o$pOi%OeImn_{AL>lD6L<XXeYwY(mz*(<bO!9B1avA)N503v1t&?-'
-    b'8ps!V(dr?r^z~5_bhj;SELch>}SBrHT@vFkA8x5kVaGX;I@`tuFQynTW2vcC`skhl)=isI#E5I**(IbnD>M<wbbbiETgbSfz#w-'
-    b'N&+{)pY+}NkhvTXU6xjP9=Pj{JYRk9ZB|tTG@qnaNT<*=Y#NRtTD0Oq{Z;4a^TkacPdqlt(?|Y$5^iy885AKvy2K%VB$-'
-    b'1xJFqRS3&WNi8*q9I%3i;uW5rzKkmF>EuwL^Z7*vW0E}b<W;n&(PntUT|6Xvn|y2X;PN#YLl*<>V9*y{geWsm4!#@}}U{8Ux?4PV~);ZQSu!6d'
-    b'{dXh)+e(QF(I1<dM17FpufDz|Ko{>2$?D)JkpmhKc;nw8B(hG-|*uiPBY--E1{_`}+30tmk5W(83M?G}jO7|P8ugp-'
-    b'5EBr51j%VAcwA<W>;nu(|X9mQc2U}$7$?J~6{hQit%2i2i}j80cx4s@`UA?F>*9o|vn$w7oar<GMiVwO26QcR@EPcDe8*)31fCA)cW{qS`PGG!'
-    b'Y)=8eYb$gyTDvsmxXxH!)8fQ?z#?nBgkSNTW;tw=KlDNrcG4ScQ!ItXo*L%k4xNrh5O0t}h<Q#QI7T+Brfx@JyhrdZzNejKq&!%@y^@yxMMcbO'
-    b'ju9R^t33w|BQjW^<R=9@7|v+&%cy!IQHi@5{XL!v@^Ncs1YpQaVfZpjO>15#>b5URSgCw&&$XuH%hy%e)t0U(F=WZix$Aa{vSv9s)ro>c&~cYc'
-    b'n`VA*&(b|UK+a1?NV0u;p(@Aa}cs2zxOS&mR??s14s!k|uly#%6b0i6$pr=UH9$C6@>N&T2@KM;7xQ0*7(!lINXHU~LHW7lbpsCISbzSyvZHvW'
-    b'x5tgv(xih1;y%q@G)(pEX;GffFJ()K|H83&0{s23oNUhr1?#L!`cM{^O<W%p-'
-    b'fcR}eNJ5QQoUDuMbO_Xr(YwlFkeMMLLX{E&K>+eX=@3T~MBNqIJ7?)iyOi_tub^@TV5q0kbK0GH1Q<<%dg$~-'
-    b'n@a}zI5FQM2A3BJ<n`R^#=VodCUH{%QQk+V_Xfcf*s^XBaN7Cmg&T)VxG_5Q4ZgmSnL4#vmi-kwWVwQcB{y|%|EC4&g#*oADX7Z6Lva0J3Bgh@'
-    b'$dVEMtq<kjeH;z`Q^>|d5s%#FGq`N8H=%27%w#?#hF*q_nb37c%r1pNSZ1=Mhl~liNBs{#jm?Y`V?G<jIXpy8hNyxYp)Vtk3`*A+W`TW?QU>_|'
-    b'ipA=|S0x3Hg%9A*r`iB7%GbQZL%p@QJpnr!+@9V<^#W2g#$_fZ(-'
-    b';N&J9c>~4ywGdmf(q(}e<N#n9ADw0EPuG!kI&wqkDE4E`rOr^a?ibDG4M~A-'
-    b'L2o5#w>aDx<X}}o6u~b+a=90RV8%dHe`5EnN5IiJEPUla2BG^OKyb>VmCqBU?RaSe}QE|q%DW?N^;wcsNHXi08sW}DbxPDCEXw>WFAQd#atcDr'
-    b'xoJ4pl{Wq9derZPePDi%=v55yz=J|AM!vaR9klIHZly0Wu@2>3AoOMxa<Ki1q%jpz*D}4rqPvtJcqeqUZ4a7hUApVf$Vs}J*t%O?wWFLO)x-'
-    b'(UI;l%B7i*%TMea-mf1$Gletq&dA3}fh>wlgGemRDLD)(=n4jsDTa`r8HO_(3$at{cvkq{}Zva7w@t|ECszWcA{z~Int`pGDe(UidqrG#T>c>u'
-    b'PdzVRVK%aYz(I2BBvDLXNEfvExD;}jN$)lZZxxp6)szp#91m-'
-    b'rDFZ83(l+kdcZzCK=_Jo`^`R?rl^)|MZrMF4dWW~AT3aZQBV|Pz|s#KHZkJXxv2giFL#>6_pYS?BiZc)zuR2Eq+;xn-'
-    b')S4^lRz5e^VwI|;cwEoh1QahX;WgJy`gs`$m%UzeE`&$p>^+8@0@f$}p;CE{&GCPFuV2wpL#Q4_Uh!Y0?MKAcsET}I9aBIj3Ox+n`0f=ay!dv^'
-    b'q3URCl-'
-    b')INhE{QfQeJ3ld40_CNH*?;+k3&JW3vyCZn6uwMdUx(HPFvsj8u7Z%ZM~9yNr(<H_E3mZ1*@(=!A+x<3*De^#!&Oyv$U}j%aa;Ab>NbfQ;H8|#'
-    b'^Q85wYo46YW8g~jK}p(4nvxc4R^ca1k`s40!bKMHq<zX;=WC`2JrUI#%?@COGRdnlY?^GU8?L9n9wAqYhl+^)?n)HdRrn%ygx)kpB5L3z!KCnb'
-    b'xt1kqRCx!&rg(S$UEgUUCsuxaw6>7wzEuBPE})_t@#Ro$QFd!s>Nu}lU4F*_d*(Y`^xd02Jki;Qe$BGne|bKR_H8g`UmWUyC2B!hSCke_^J-'
-    b'_Qpb@p!p!)z2~he<<y-%YemO*o3eJtQQP4xL5vwM8o1C$KYGThA$`I^Z;HEIoK#$<3-k;q54UE-yoS`6Es9Z<>yj{CA68?&^Xc4m2qpeq=(h|O'
-    b'|djnZuh&oKd$@CVcUv_X!QPb(ocoxdewD<J^K2U1xp5BdNu*=Hnx61gU)=l;nLAe8_EnP#mNbUCW!KWYQ!{dy>GtZN-bSuz3{-'
-    b'%M9+D4pXGFKsv1!uBd_uW*IYS8JY6;gnnp2E+pzrgWhPx>FGqkMA2Js*Q8S}FF)--n+gv6#_Y(|(vnlavsBoB8mKq_+S`NF{`|-'
-    b'oOA`C|#f$L)|HK6+A&Mg<HI$O7<c-HOI23y%52eCNpy0Lq|!O-fQMXY^+rrT}7`RR>gOaUP><-'
-    b'MxS*8k%MCNwUvg*2Pw>^YSQP2PFdyYIEsl<@gq>Q?EkuH<!bFYNGXREt09oI<?_tbv-'
-    b'ZqbQyx5_5A|$e4r$H+l0!V&a?N$L;hk*xj{P1TXC~DR-LP)C(5GO5bk|To2F?BqBY?;pC|~WAy~cfyrq<3P8sXsZ(gx@49yT3KfHo31lkI`)7}'
-    b'WXxT$(LCL1BJCPWN=Ek!PwF!;SlpW!aPk0I_{lTY|xCMf3*2Ro+&94aDq|00i*z+<k<Ql0OW-TqYis&hVp^qAKfqU5i;wVtrVqROOpQk9bn~&j'
-    b'V!zpwCnZ@lBRj7&TTwwC6m(b)aP}imT;TZ|lf!4P_xH!5a{thT+-'
-    b'XA$`bce6D|t)o%$Aw9j<|2U!aaqu%E0=JBZjl=UZLDH^q(wR*>V;dI!c#S=X4+0Xm&v>*`zqPqrX7+Ih&aKjF8G1+Ev`6<P~947u==IKhJaG$>'
-    b'IlG|mv_Ghc3RsoK|C`6S<9R(?e?uAO@ZFKP;w!QGI7lk@1a}TwgDzss+LXhEMnbaI|d6tp_m_4L+Z$mbgC~s6j4B&v}XU@k0S<FjCn${3dPA+R'
-    b'b$~AFnM8|Yk$WjB6RUzfUa--Eg;&CD6(rkb$wx*wt;A<HRh{nUQT(~gcdU-'
-    b'k&I+GxC7BkN)%d!XiMdNZ?oz`*wRiyT4IPT533B<`(JwI>cWsa5C92~kj(iqIYSP0J%H@Gu^<)&`{j@~MPjykbwtY!`Y{VvN=Z~}6P&*(5s;qx'
-    b't@@4tph>sZbzxF@~Qb0Px(Qy(tfXx)`P0bk)>Scx<>zyzAZ&6|7(%MKl_w3_X%`T28eXVI;&9qEZJX8-}R#M*}JW{{E-'
-    b'`!lE<7Y~^zLR^UEC*d`&8-'
-    b'xKE54F>mhNtRRmpjE)+Jn($#+S9+%vF=w$Rp~TqKxb(nSi(68!|9=>m$t5cbYL|h2*cD%I4}N3XcAsM>3SvSeen;29WhwHT9|XppCZ#VVoIx_T'
-    b'PqnK4~iKgeF`8uMASBLHoTZhWJQ|jJCuZ1lpStg{BUxdT;BCSJ8X(!3BDuRqWkIz7l>dCd}FrAC?Dl@Fx+ISPj!4FBUD>0JmIKYuoj#;>}kY=K'
-    b'n**alArI?ljFLEHEcXxb#P(l&Y#8FIWbDc;Q9$7v48KiJx*#*GjNVEv68>To^XtYl}%cOEFksBw&&xj+T_+x?zIC$_1OQ9WUD@vb{y6LGTn#Kw'
-    b'(|MIZX?;PR<=DFaUlSUeGmZm-KY*H*aa{Oo5Hg(;UX}aaDj0!27mb<pza#{+y#$fEF-tO$(Pyc#!U}9PDe|`Mx`KWVW%KpmG@weH{<)i^veO<)'
-    b'n|;k~PMwv9f%5hlVcCwrD<Zt(+=RMvgXW_OauG1t-@ok)4O2YRyD}ip919&%R~7!xoRo3DN56_a-'
-    b'?J@IGSHS?@awAp|B#s~`)c3YBzJ;v!~>{oSTuquDERCZ9Jzv`xe$6-'
-    b'bOZr7all+?s!#iMb3+Ns3V7d~cPS8l@!eLSdU+Qd;l+F)exAr2}co|Iyyd+QM%FFlR?1H{G2XH!7GYlF=s%e>7Q;K>jEY!Uq{<i4D3mFoA+mPL'
-    b'Cta!5VqasL7hvO;B(J!kV6m#$y`O0=jHaz-'
-    b'7JRMosUHc#6*Zt_l;kz?8KOc|z+sJhKG>)ZTQ|z1M$<G;`kKz}~{PW9vWI>N#Gm#mLzh7yX6Yjmt(x8*#UBIe61o2ZHDDb$S(G#)F??cnr9nvA'
-    b'Rz#R8ZykOv@8d%cV^(x(Xlsmu7ul(t~L<2)3=5xvaeI$&B6sFVGQVBDfD-JwK)$XHsd4qne~tD=BZhw&dfSmrM##(Zo)LHYgM1&e~A(kZc-'
-    b'R>s`a=eL!}_52W6GGMlWepYhg2$82uupD5D-qFj0E>T-rz?)<jL4lB&>{^ZJPHPPbyepZX&hb!gbL9*DG^?Y2#fyh9TuL~vN<_k;v1LLIk-PDz'
-    b'>nfN;y*vya>&A%$GNXPTiOC@MVtBo(HWTYqMxYxzo#lv$iX=u9)TZR`~{RE$p0F5DB$iJ{T!f(|Xr82(vMg+-'
-    b's3#uV}#am&R(|ztUtRUdirwd)wbW-_${=4!_-'
-    b'|YOQ7|e@v>{w+NKeEzGMquf04gQgMA~b$+_6GNNdBsKt&NNXB&i_=d2<{+CoacS!qeoSGNx)0M&%@k<gM8cAM4^P-'
-    b'd=;KzQ_owANV$CTLbYfU>SfLr<?XUdhQcHn3?}O>-'
-    b'u4=<Bst(VW&#hqJ<DJ>{UyzeDT&ic0=BK}NM#gUO`q)gTYIQD?2J<L2!kXg(aFJ7M+RatxzH_Ihve#wcapfzstfK|Yov1U;-8f_7I06Gs&AVQ-'
-    b')|RMZA;-;;O{w_+{ADrK3f}_84Aw1EQXHrwIynBaYNFJ5ASn1<#&yHOc&Uzj*|TJaeIaRx1l;Tb4+Q+&y4wUSrmrUr-`3JCchcSCg7A-'
-    b'l5dU0!C0(yj25Kk=8~VrQ3MMJCe=+m7=ot3%J28Td$2lBndoil6*%CwWOzE0wzH6UJ$3HVYX-j!7`uZt_5nFDJ8B--'
-    b'!r7F7h?Wi{Wspe2DvF9}&U<6fjq-KFXEw_mGCHQ=Z5y`mHEkr<A}f?gjI%vl@KX=}#~U)EozsZr;y3bM9{zGg$3wkuBGDoBO)T{UphJI;1;g;3'
-    b'ztnDjrxiP8owpX_S45EPNEZ{GZ1L9t6Gbt7q`n<_RO2#(Su2J+mG%g!knYegD+Sc(*zStG#yLJQdowh@(Ih)@m^WJnN(4eNw?0`WbN4{#6~*Z('
-    b'!G`7?X~ZYRxrhy@PbHu4kvphD7Zl6Yr|%q#u7P{rTuOrh^A3{LKdx%nm!Vou75qxzaS1_nQ4a0TOI1Y+-'
-    b'7w)@bWGKk7nXzG$g#fv1l=u+04^cTfc!6n`k$q|%jF1uU7k$HTb3Q|;aQhaR)ZAr1v+2Rs4@h29SqUH>-;}S?sfNr+w;8I-'
-    b'tVsUO7xzsng+kBnw^kzanV1s)~LM*rR1Eukq;B7KdM;~OOg&L@1CXgt#&Vk?VK7EMFxV{&1b=|Kj36*6dU;qOs~*4PNtt^U%vx;jybjHzHH6ib'
-    b'7Lms=Q?pXFg$Ob;B8gS3Juw}IlW;g3@RNzYl2qO6vLl4ziTAQLt|rhQ0@`FoKfD6%MrsVPj7l~@i@S$=zswIXi3J_l5dQ5j+L#0Vunko1f*0JQ'
-    b'+k|Y2`hkw&mm*sbaiu8PqmjPb~dT}j7Y`tdB;h6U$+Bf1XsH=nEB}lnx+~B>Au6@<~WWVxvYtU-wL;ugKs<F1BRs=15)*N^PckXzB&#!#GB2|X'
-    b'qi(TShusX)=_J;g5AB_d|oicTVNfw6wc@!?!S{Xf@9W;JHR*u_3*uJ?tvYgX*y#3kmaHoi2jiFC77l4O7OK6lW*t#wp@P)2$=9HPE#r6h=Q^!D'
-    b'&>07k_Vi&Q{Rz?#V?RJ-}sFH>Gh5}RjS}P(X%Fx25WFRl3qfNl4-'
-    b'7=_#4jqe3&R~(Sei!?7iiTmXY<29rE3Q$d+lcrBytSuNbA6%LHC>?krG%*eBn?M4}K%gP46?3H^9%q+eH=vRAJGZ`?o|KC+H)69!Kif;sx!mCd'
-    b'87B%;k7G~oA7YbtQ^T^t4^2c1Vlfn+G@yez-'
-    b'z`Q`W%Fv2hVHkgySHK`GN!d$q%TIB&7954y+Hmu$=G(a%OMPlhp{yklW#7cUeC)F#adW}shprx}>6CLy_2CT)LJpx|a$wn7B`#!9G7U1_8!5m0'
-    b'rjtwQwT>+s9VfRk)-'
-    b'^$HZEV8vUCcsq$<#+SKb_}9nw`2=CSa9+_<?der86J;w!Om{k1v!vw4VPGymH6m!X|=;`p)XKN<_f{h(GIJ+Kl_n96>LB&HO%~onz<zYQp%p<x'
-    b'i95i1*O27`_g^pKuF7vk~cP*QB8prq6ob{D}&mIR_*Y0l}lqpUd2b3`7{WCEG|YF?O&Jtc+kI{Lw4X}FZT$O#C2MD*{cxvo7)KRb|-m-'
-    b'@ahmPYDlgO8YNiVTvV_HCb;E2`1OZ7z0p}u>=Ydz`i|ju;?WO-FyT8&88WwP%2k5LOgyk$pZEPXtTq%dL?IR)U_2EjDwP#-'
-    b'LyyOgGNaXO5P;RqX2F)i`*FyZh<cZ-'
-    b'{Dcy$;gdE1He%PGt9jbv7e1J0OmxC!T6@>O#}*2;q_7A=W>w9KEvz9vIBdOPSB2rVlBoKszDA|gm9EkpM;$>Bf!4P)^HA7gINLE`2d*$L+3@v3'
-    b'<;^9e97p3o_HRo5AJ7V{+Bt}*W1HB~$P>?SUZ%TBCpPJsMu4c*!Jt$h?93ouAhHsV(FH9a#(AB-eCW@t1NGtoTHr8k^Y8ji$v$ZTk$MreSlh=}'
-    b'vnJU?1uK>Z@JG)L*9Bc*l%FAZbn1&D;S<Tky$L#;#H4!@e*ekizWGdi-+jqLS5INzK@>oPdADN^jCfL-'
-    b';kl`{dXZ3!cOlDW2PT`FYL?aRZJLLadPYc3xVtmpMn58Y`B>Cg5x-'
-    b'61Q5uP{uxk|DquPV^Xn){qr`g9H!1X(F5`z_8;5ZHZ<O}@RgK&9TMifE$!%K_;i2Pe30BRLTr%YI>+Vz95YuWSLTFsVwrTuvc$cKt>bK67$UYc'
-    b'@#40@CP>oUVcPPH>tkepjq2HWp~1tL57aT}7WJ#h4fa%b>8zC)L*tT?cto(i4tr`Dr`HIk}BYg`>_HVe&Hsi=uzOXPF+RVwhsyt4sxf5SPggl8'
-    b';!L*v)|At?@0`F7v7-pYa!>&X<Gt}gBn3Vhbz0X5*JJpMrM&B4q-'
-    b'<QmQ#1sSNM)6(Ag6<IV;=4`7~((R2!19TRzEtuZA9CxT@Y?$>UYnpzh>|d+O5PRChGvN~<hgLe{ibTL1ufwa7wn@P(^)nX*tFi;TaYl*c)DL$Q'
-    b'5B)c&wI^~3@cNGQY9pifL9KihCkG{2XShK=H>EI^+1Tc7tfSBOXmvESEq^qI1zkC}j~h<4GFNGC>DBFV5Pw2x8?6#xVm@RFPAAO}(a<oiKC}?4'
-    b'@;L0kikeiRwukZ^61cCbeJM-'
-    b'<J;inUUIsCQWIMCYF9z5}2D5kgO@Fn;IsO!}J%H;mrDW8HxZT_5B^Mt+*84(JETfNyiW@_2&#F#~%n^R)jMa(=rlI4JCc8KEiJp^cEf8Q#TLmC'
-    b'Slyb3fAzR#&EW5ba#F#FO1z>=m)W!7@@9D5NN|Rd%Ul)WXRPMc-)R*4qJ!<^oFx_W&Gq)+ImB0_DrG>d-'
-    b'!Akh=N^n}=*?hDhNd?eM@U0pjMKLcJ6WPYWI#%Mdg4NFvoN)y>$<rdZ15vcw*#YJNgf@T$eFic~t^<(uayosaS|g_>6DgHus~F6gNNs>)@`pNm'
-    b'5R>!EzOD`0%eG6^Pt>Ba4x5Y=@ZRfgJaw&5j+>q_x!bX>ZWjF8Jj08c;J3RNFU~_7jY(asp-EQ@dOO=O(fU~4fV;nK%<USfR_K%o#qf%hXelTv'
-    b'_&D_>(_@iT%KiMCTNz#zcF_PmB@t1AM~4|~Pau8~_JK6cllT0?-'
-    b'oH<0y?_kiBykrEZS@P_%7;J8nQ{4jgPyLkWGoQ2NH{OwUppphdxEkLAqn)uz<1%*YVjKv`KKBLZETgOICud+MeOl0eoBg4{+jh#KbR;0ho~eeG'
-    b'q!(N>nQH?1uvIAz6o7Ir<d$d|Gd4F#}Azs2pFn|-HslM{+5G8@ktFUX87pDLYMQh45$~9mFL&QjIe_+22Ogjb_(W<dfi3v@c|0-'
-    b'6WIfnZ)YO&Gf@>i<Jb6Sj){yG<|dAN^QcPVT>q<cXJ|JM-TdfE?WO49jy?~b{FU^WuDLPH8Jg~0bvX;+>O)cALLB8Qxk8m5dK}pHfZUQPxN-'
-    b'^rq52()%)1V)3uzCDOr1Wzhjm(+2YMkX4^d8oHHnDk_pUX#KxZ<T1f{7`=t@+~4#jiqfciIEX1QiSEHl~1z=A$z&*>DUn)|A`$WzS}ndLuD)X?'
-    b'Z>PTU$O5o@u5r!o4&B{gg12HH`E_hzw4+MSoCUw?!eM^q4Kfi=Rnh4Q0hrP{>-T>+LpEohUdvx0y%3)zA@g0<j!$FCDka=LAy;m~ZUOu$K<cY-'
-    b'C1)^ee{iuo;oI!$hgeKn5GYkskg%MB)3*}=7D7Fhf1C6h+vTRQpal&!p5(jBW{-'
-    b'<FrFfS6ua7_Tj31vD%|!!<S*UNJpd9mwY+Btgn98iO9!!@ReQhJb&(kh(W>!?Yw0F7!_%cTW$Pwb!mKCurN9zzx#4!VSRsc1{~!Ha!T0eEs?2a'
-    b'!XF1-TgA-r~Ta)CZ*G^hbj|Wy5TQ)6}0Ei5;y{~jCW;}-'
-    b'fUpd17sYGangaJTtTo6wqgu&OMsvA<tRHgdg2D&!7fd_N!Kz7NAW>Sx)8Y%i&&8QzHUyKtxU_mM@T8C^`<xpCIlyuCB-f-@+tuCx*2-'
-    b'2Ww~WicWOhf1CH>)f2g$2K&;x4A^cbd!ZLyXCWFF@7u?WYyR16B^-feY?l<-'
-    b'xIB`LZ#m}^6CAo(auHFJ!OAbzXpB~N}TC^@P$AoR8zwz1S0(_=z%@7%FgQ7Vu-edGPAlU_3Y{)KtI8tXH!O76K`J}%C5Y*cKnwYC9kZy#;pO#C'
-    b'#SvAjV2`^oN+pguY<ubf)2pcgu5v9vCGWA!;dymuOt0F>QU{FG%)N@EWMm+3Lq^Qjm9M>c=PrrUto~>6YG_bD>v6<0J{&gb^bBuVt1E&2-'
-    b'#1$*Q2~#5XY!R}Hm&liKwTHR6bc^98CigaCvrO*&G+i{cH3>!Pm(%*tJ)hfj;NAeDUCEpXL8#*R57%ZmBx)#keZUk;$XAjZff~gHf~0%=7BJ?X'
-    b'n580WqGM#dA_Ol)fZ9qcqe#rBcKjo2C@(;vW0(2Gq@MR-'
-    b'4wuYSpitP>+1M=MNIQ#ka12$pQRbK_9zpk2gqat4#c>?!{gblB2o*#A+lt!X>5H0HTbdokhdH#NY{YtY=_HBWt5IOcezm^HRLnyc-'
-    b'K?37O}Ro!p}5C4p3{gXz2XSsUgb7jwHa2AZZyGUkOulycYbw+Wd({idm>Ef4~e}$j>vvotS>M~uZhzjWRCkmH?Q1d5JsB7`y>IVW^8E)YMSY`n'
-    b'b(Bg=P5_d7cO`(T*0DLmtSo4oU75_0Y@RJX?k8EF70pAQrnfeo8u>B-c`xU6WvFkT2&!^kOK-'
-    b'>aP9*u!qiW{W2=NL?`YxL{ctBnxJ~}q`ui^kp@}Q}=6%;*XtW4ORUa8bT9%3~@6Me~5${g~^%G#Xpwn6;2iC)_j<dC-e-eW|!^2@=l_)s0aPpu'
-    b';fTi+MuKb%ZBDs_a3GWqVYBTEzpA8)VqaAdkBprtuCPMFsy72QaDTuJfqV3IPhA~qno@rtv&z%oTsP_NPO)$h0e)g3UV(vTZa$hoP_1<R>hsph'
-    b'(v8C$e_AOPHefw@n^X26V(A9~Rn}eqbEI$GKQmfIDUlQ~1x6Z4J2n{n`nU}$c-xUdfh`h4_aOCjakq{@?d9W_Rx5H`}qE-'
-    b'M~)F!dnwb#u}LL{2y4m%OLX1dlpc%uoWyxhQ&leS~&G;CM?p<dA=y_he(wUU{4BZyh9)qXlzd(~f-'
-    b'5I$FZOPvTtcOD*x!#mb5;>Qw06|*a{OP09erqXl{j}vJrWP*=L*r-t3Q^dWz>I-#N1Hx3uSmE;git+uqlaK-@@ePbkn|n~~k1hlPs-IeTBLeEk'
-    b';qCI*kRCXu_YMuC6YbDTF0uR`^Q+gELZtZ5e5Zx*B{d-LG(&Yc9K8!%wbb5gBBc~`5hx6YSLDNS@=f)pED1R*)wg|IG0e|2-'
-    b'6wFRdUbyX$>X|4F%ljcVOMgEyJ_m*rc9xG>_IvIV1jl^e}<B05%P`67Dp>EZWo!UqnB*5A>V<y3fLj5@~o(e`CYwe_D89NODqN#+hKB}J8f__K'
-    b'xAQNj_(maL5U~{lx3YyJ!eLfPu!OkBxB3zi_nROT2p7|*Eu+ogqf4zge^z;u-'
-    b'TC;`VVswcx+pP&#VBhrGD%Iow+|7gozK65Fcl6K&5v_XEhnFdQ|KjiI{;76q3}H={%l?VkK_2o0ke@iMOYtG4eMM7pn2U4}HMkZS<j+I!idE|4'
-    b'=atarLQ-?t^oPG12)$rsuHc&j<Qn>w_Oh5%6$ylb)MKRYT-_e!O%2SfJInoKx)IwKu)oC2s$j`|8(*@3Xl9ofHQgyD=)Mpi=FLG?ojXpCoNrz+'
-    b'L&3iZ1x=b2>qBZADI5z0N9_YDG~jZX-'
-    b'L<E%eKhQ7jrwe&W=nk>2e|0mzqspVL9YVFwCdXAZd&wDc8xK4Wd_)KjW=Uskv07ZbMJMSn1+3A5@DDM?ZQ`@=?7b}C2(kC0qU9nfa5MO4L=IuS'
-    b'3-'
-    b'><FKMY$wlo*dHR_6WbgqM4r+;dIOs~Cn4_|m1rQ`(%V>^e+L2XNdhKs<s|}&6@J~@N1bxg&V7rHyE19^W%BkbU{af*l<T@2gB!%WA64gQHHeTJ'
-    b'eXo%%mv>!Y?Q=JCbFLLv8-'
-    b';LA&L;11bjZc6X5yAr_@KJX$pL^8kYDbIh1hWn@uQ|#1w^p5<viK9`Au#p>4Nm7&BKGtwV)PYbqPj2kDfjlGGsuj1KSd23?bxoa+i2B6s9Y?IJ'
-    b'*?}alQGz?@io*xfspph^xLBl<TvMS0kx3+=`DZV0Ex|DZ%&y>FL7+<U&g43GiFP9edW0t%1mu$z7LXay`p0-'
-    b'XrzAEh<8mA30f$GJXad?zm^Ml{Ui`AT-QCF658@jRpy%o9{eIkIop(UBqf#wSj^$G%5DOGEMFDhR;SPpylolsY#$b6ar}Fp5RADOnZ90t0&z7`'
-    b'YpRSy0P;GQX79k#OC^&)Ku1kqjl5H|1A+<cfb#tt#tq%28%!jbYmVxY%Ne}4d6$EirH$(j=!>b=jvk)b($my8<SzxaPrBQa*jFh21DN!{TQJ<M'
-    b'N}bdQoTRLC|~&S&v6I{-uiiHoh1zJ{4-m#wykmfK$xYw;?)6(aAVual80FtN@m0aD0GcuqwmyB1>>;G&qh39Eg2FtXV*4fT+0s{sQ>za=i-'
-    b'%y<Od4Xf%uJ#(AuFk7NiYX${-'
-    b'oQwa${k!vf^K&&Mm#O(**ZF~2GRJ&=kBb!KfN<!*!@#MD4gI>O#MDs$4Bl#6ey&y8}fny=J{1+jz83Kr|%4bc47Y{Ce5O0?0_FHl2ld*%xd{??'
-    b'inAf#m`Dv{<Bd$^|wd||b#7=dGQz_{Q$>@qx9iG<S$XyHrx|4Qs<C7nOhBIXKesBc4Dzak@)n=0CYkoLU}U|%dbAyXwe3|Ey`X?}MYqZ?@sZx?'
-    b'tvpo`zGjv$_*Ex7g$x)AINyD*mFrB>EMTR345Z^}xc-0Xz;Vo=)Y7I|bLfneac>@m9jN978aqKho{#IfOk-uwhx6H3M!4r^XPS*9uEeOZmJ0)%'
-    b'%<3m1JawsjMH7~dbgG$#WUB}E$WJ*U7FQp77{>Pinr*(@7T&U|u3(Xd~H4jj}da7d<%c9>G_EQ34&Qc*4GYRer3l2Bv59ppWuA9il~`Bwa|nU%'
-    b'mNG4!oyR+^$=VrAzxvevgNfMNdjCKbFJh<CkJ8^3s2jz&}Uu=o+%Qn)hHBnobmv+OXJ4oiKBN&7^yUN%;!jD3*Y2na~aT57n<IJ^CX)Se#QdgE'
-    b'&~(-'
-    b'XX#+7daa=%EUta$iO^BPuA9FdYKC4{Si=?oYT|&|&+#_=p#0pSYKkLRC;drcO?Csq1bYl>k=L;$t*7(?1+26VDhJuYA+84c{jU>t>He4?O*DMZ'
-    b'K7y%6mw(P0(00uMG;^!WQ9#d_BgNO?fwpM*UN^aE2xxeJijCJfz1fr`~6Nl*JeC;mg_fndQNN5V?nI>uXPt`8+mgawCd~HSQ$$?uATxSO02y+d'
-    b'Mit^(}O&1NDU8(Ko{{>O8K1LmnxLIT`m!BElz!(x^ir_=J<Lfa4i_Ntw%=itL5iY!^5rH0?5av)>>@Gzi%1dhjLB21Eq<&J@cf3a-'
-    b'Az@~w*jRd+O;bo!wYEKKppMnAsqK)J;-8&W0;M#K?!`#l_Cm0D>;jIFYVRqLx7l!5D6Gu+kLac-etu(?*@zs@nQLp1N>!a6&z0p`D|vpT{397C'
-    b'AI;uD<x10Pg7%%a}%oNz0IT6BTOI9>KEW*|!5?pf759*2dAf;neQfIkBppI@80@b&ojip!BB^>Z}zS()wN5uCdC0(#_7u~B2DAe)+Or%|Lw9wD'
-    b'^~)0NtjbCV=CKOZ))FlAK{bcTe@(qZ-<!Db5UJR3XlNv-;Ea_ObhiX+6|!T)mzXMk_UDUM=j24HhNwGnYrkkZ*6^@db@jDAE4>-'
-    b's>c1std>gK46bZy1`U`}9yzeADHq^CL0Csfo&W5>EGnJLG%B9JV}^5OB7=_gmq-UFaea33giUM}eS0WH`3g_;x$#tEX&6IsI2+4|d<h#5R8yb7'
-    b'bI6E@Jmk?bi$Vp+3mi7}>Z$%VhFwp13C8o<%t3`@Ptz?F*!hNBw0&dt$e_bpO)>GIOL*5d$aUtn~-'
-    b'UV%e4&<Tr^&B6J^}`LOM|Zh_{ugbMc%%K74;8r?$-'
-    b'*jt3z?%mPO>l8yLV~WgO`dd9s+!$H`MFlEtxCi|>Mx;0OS%Whn>@@+lDSxl{y9p4EgHp%RCyOnsLwKuJsH1v3IFqHLTX>R~00000DkB$UM#;hH'
-    b'00Gg$1%QAHoeEg<vBYQl0ssI200dcD'
-)
-CHARGE_OFFSETS = [0.0, 0.9899576877509446, 2.3523009146359604, 2.7361175975164027, 2.045837769809374, 0.8860849705688197, -0.07403712119681617, -1.3047149655344255, -2.7782266444637234, -3.477581226011033, -4.249693391684336, -5.226125487738582, -5.84741075745872, -7.907641490964593, 0.0, 0.0]
-
-
 class Seed:
     """Regenerate the positive, lane-invariant motif initializer in small tiles."""
 
@@ -1323,8 +56,17 @@ class Seed:
         left_pop = np.bitwise_count(np.arange(len(a), dtype=np.uint32))
         self.left = np.exp(np.array(CHARGE_OFFSETS)[left_pop]+a).astype(np.float32)
         self.right = np.exp(b).astype(np.float32)
-        raw = lzma.decompress(base64.b85decode(MOTIF_BYTES))
-        self.motifs = np.frombuffer(raw, dtype="<f4").astype(np.float32, copy=False).reshape(depth, 4096)
+        code = np.arange(4096, dtype=np.uint32)
+        lane = sum(1 << (3*i) for i in range(4))
+        rotated = ((code & lane) << 2) | ((code & (6*lane)) >> 1)
+        twice = ((rotated & lane) << 2) | ((rotated & (6*lane)) >> 1)
+        canonical = np.minimum(np.minimum(code, rotated), twice)
+        patterns, inverse = np.unique(canonical, return_inverse=True)
+        table = np.stack([np.fromstring(row, dtype=np.float32, sep=" ")
+                          for row in MOTIF_COEFFICIENTS])
+        if table.shape != (depth, len(patterns)) or not np.isfinite(table).all():
+            raise ArithmeticError("invalid motif coefficient table")
+        self.motifs = table[:, inverse]
         axis = {x:i for i,x in enumerate(anchor.order)}
         self.priority = [axis[(2*j)%depth] for j in range(depth)]
         self.ranges = []
@@ -1379,6 +121,7 @@ class WordAxis:
         for words in self.words:
             self.ranks[words] = np.arange(len(words), dtype=np.int32)
 
+    @lru_cache(maxsize=384)
     def pairs(self, weight, select, pattern):
         values = self.words[weight]
         dest = np.flatnonzero((values & select) == pattern)
@@ -1427,12 +170,16 @@ class Tail:
 
     def chunks(self, weight, chunk):
         for h, region, shape in self.dense_blocks(weight):
+            low = self.low.words[weight-h]
+            high = self.high.words[h]
             ncols = shape[1]
-            for i in range(region.start, region.stop, chunk):
-                ids = np.arange(i, min(i+chunk, region.stop), dtype=np.int64)
-                row, col = np.divmod(ids-region.start, ncols)
-                yield ids, ((self.high.words[h][row].astype(np.uint64) << self.low.bits)
-                            | self.low.words[weight-h][col])
+            rows_per_tile = max(1, chunk//ncols)
+            for i in range(0, len(high), rows_per_tile):
+                stop = min(i+rows_per_tile, len(high))
+                ids = np.arange(region.start+i*ncols, region.start+stop*ncols, dtype=np.int64)
+                words = ((high[i:stop].astype(np.uint64)[:,None] << self.low.bits)
+                         | low[None,:]).ravel()
+                yield ids, words
 
     def gate(self, values, weight, select, pattern, batch):
         low_mask, high_mask = select & self.mask, select >> self.low.bits
@@ -1730,6 +477,76 @@ class FastSeed(Seed):
         return q
 
 
+class TiledSeed(FastSeed):
+    def rearrange(self, words):
+        return self.permute[0][words & self.mask] | self.permute[1][words >> self.cut]
+
+    @lru_cache(maxsize=32)
+    def axes(self, base, shift, tail, h, low_weight):
+        low = self.rearrange((tail.low.words[low_weight].astype(np.uint64) << shift) | base)
+        high = self.rearrange(tail.high.words[h].astype(np.uint64) << (shift+tail.low.bits))
+        depth = self.width//3
+
+        def keys(axis):
+            windows = []
+            for j, _ in self.crossing:
+                window = axis >> (3*j)
+                if j+4 > depth:
+                    window |= axis << (3*(depth-j))
+                windows.append((window & 4095).astype(np.intp))
+            return ((axis & ((1 << self.split)-1)).astype(np.intp),
+                    (axis >> self.split).astype(np.intp), *windows)
+
+        return keys(low), keys(high)
+
+    def evaluate(self, lo, hi):
+        left, right = lo[0] | hi[0], lo[1] | hi[1]
+        q = self.left[left] * self.right[right]
+        delta = self.local[0][left] + self.local[1][right]
+        for l, h, (_, lookup) in zip(lo[2:], hi[2:], self.crossing):
+            delta += lookup[l | h]
+        q *= np.exp(delta)
+        return q
+
+    def rows(self, region):
+        cursor = region.start
+        stop = region.stop
+        q = np.empty(stop-cursor, dtype=np.float32)
+        k = bisect.bisect_right(self.starts, cursor)-1
+        while cursor < stop:
+            first, last, base, shift, tail, h, low_weight, cols = self.ranges[k]
+            end = min(last, stop)
+            if shift > 6:
+                row, col = np.divmod(np.arange(cursor-first, end-first), cols)
+                parts = ((tail.high.words[h][row].astype(np.uint64) << tail.low.bits)
+                         | tail.low.words[low_weight][col])
+                q[cursor-region.start:end-region.start] = self((parts << shift) | base)
+            else:
+                lo, hi = self.axes(base, shift, tail, h, low_weight)
+                while cursor < end:
+                    row, col = divmod(cursor-first, cols)
+                    if col == 0 and end-cursor >= cols:
+                        nrows = (end-cursor)//cols
+                        low = tuple(x[None, :] for x in lo)
+                        high = tuple(x[row:row+nrows, None] for x in hi)
+                        count = nrows*cols
+                    else:
+                        count = min(cols-col, end-cursor)
+                        low = tuple(x[col:col+count] for x in lo)
+                        high = tuple(x[row] for x in hi)
+                    output = cursor-region.start
+                    q[output:output+count] = self.evaluate(low, high).ravel()
+                    cursor += count
+            cursor = end
+            k += 1
+        return q
+
+    def fill(self, anchor, v):
+        for start in range(0, len(v), 1 << 16):
+            tile = slice(start, min(start+(1 << 16), len(v)))
+            v[tile] = self.rows(tile)
+
+
 def pack_codes(codes, width):
     if width < 8:
         shifts = np.arange(width, dtype=np.uint16)
@@ -1799,7 +616,6 @@ class AdaptiveStorage:
         capacity = blocks*self.stride if target_step is not None else self.byte_start(blocks)
         self.data = np.empty(capacity, dtype=np.uint8)
         self.hash = hashlib.sha256()
-        self.max_log_error = 0.0
         max_step = 0.0
         for i, j, region in self.tiles():
             word = values[region]
@@ -1833,7 +649,6 @@ class AdaptiveStorage:
             if pos > self.byte_start(j):
                 raise ArithmeticError("packed tile overflow")
             restored = self.decode(i, j, prediction)[:len(word)]
-            self.max_log_error = max(self.max_log_error, float(np.max(np.abs(np.log(restored / word)))))
             max_step = max(max_step, float(step.max()))
             word[:] = restored
             self.hash.update(memoryview(word).cast("B"))
@@ -1914,6 +729,9 @@ def tile_ratio(witness,values):
         raise ArithmeticError("ratio shift outside exact range")
     numer = ((y & 0x7FFFFF) | 0x800000).astype(np.uint64) << shift.astype(np.uint64)
     denom = ((x & 0x7FFFFF) | 0x800000).astype(np.uint64)
+    b = 8_495_166
+    if np.all(numer <= b*denom):
+        return b
     return int(((numer+denom-1)//denom).max())
 
 
@@ -1941,6 +759,1882 @@ def exp_lower(x):
     return total
 
 
+# One fitted four-column table per starting column.
+# Each table uses ascending orbit representatives of the three lane rotations.
+MOTIF_COEFFICIENTS = (
+    """
+1.37499142 0.322905958 -0.487952292 -1.35403204 1.04570615 0.130396262 0.0930057541 -0.873341262 0.934350669
+-0.1767506 -0.000812251761 -0.905010045 0.727161586 0.745620966 -0.352284253 -0.533226609 0.370497704
+0.367222071 -0.488602579 -0.540349305 0.231938198 0.0725590885 -0.119068094 -0.267833799 1.36905193
+-0.012499324 0.470584333 -0.701654255 0.580367267 -0.634274244 -0.374041289 -1.29906392 0.531909585
+-0.768051445 -0.336862594 -1.41786683 1.69271863 0.265569687 0.555670798 -0.459373951 1.02439702 0.562437654
+0.116646208 -0.317366689 0.211846814 0.136982426 -0.654458582 -0.761784494 0.0635490716 -0.181146577
+-0.868992031 -1.02552795 0.991382599 0.989290357 -0.026567122 0.00753893796 1.22975087 -0.160018563 1.16250193
+-0.0474778935 0.087281473 -1.0119226 -0.16077131 -0.956659794 0.412418872 -0.873238623 0.142293826
+-0.865607977 1.05589986 -0.168803081 0.624673784 -0.339699775 0.777966261 0.258990228 0.736287653 0.238023803
+-0.310177505 -0.466621548 -0.455721617 -0.59373194 -0.253014803 -0.491365641 -0.398559272 -0.6079005
+0.388940394 0.330632567 0.01720999 -0.0335346945 0.950474858 0.0368628688 -0.0965019017 -0.712945402
+0.877215326 -0.332537144 -0.274433345 -1.1007812 0.506645381 -0.759704649 -0.700328231 -1.66996098 2.04326582
+0.496540129 0.840763569 -0.510658145 0.142715514 1.06141686 -0.61974448 0.212915733 -0.0684208348 0.63187325
+-0.950650632 -0.300728023 -0.248563677 0.118332572 -1.25971854 -0.825909197 1.06097841 1.14453757
+-0.0565750971 0.158768579 0.838482499 0.0209834334 0.462165833 -0.00591331581 0.433612257 -0.64517355
+-0.0764641836 -0.767731071 0.182825893 -0.964145064 -0.220611021 -1.14814889 1.59595168 -0.0218125694
+0.826576293 -0.349338442 0.014770058 0.779095411 -0.0264256876 0.884900272 -0.617700636 -0.0517977327
+-0.882225513 -0.126856506 -0.598442137 -0.285932422 -0.910799921 -0.272941858 0.467641532 0.489469111
+-0.0523440503 0.285815209 0.587171674 0.367138922 -0.139447704 -0.977623761 0.205600739 -0.461940199
+-0.28148675 -1.18869197 1.48313296 0.488327593 0.886237085 -0.327922374 -0.337545723 0.708888412 -1.22335672
+-0.469254076 0.730972528 1.42125332 -0.264986575 0.160664842 -0.927633822 -0.26414758 0.203527257 0.588493645
+1.26070952 0.343082339 0.763646305 -0.416948169 0.262829632 -0.811404347 -0.459808737 -1.46140671 1.20969474
+0.0126464022 0.477330804 -0.771933496 0.78650701 -0.388646543 0.152036577 -0.922724545 1.60972369 0.975108325
+0.357006133 -0.148595139 0.105463795 -0.190498054 -0.908978343 -1.03326452 0.887814879 0.602944732
+-0.178517848 -0.434979618 0.298814207 0.0796210989 -0.353163332 -0.602119684 1.43605769 0.0281646885
+1.18294811 0.0766829401 0.00870442949 -0.993945539 -0.131980419 -1.02010322 0.692116022 -0.542500317
+0.543902814 -0.598463237 0.660995007 -0.602788448 0.490823656 -0.537853897 0.933816373 0.39248383 0.806199908
+0.259876788 -0.420692295 -0.590578794 -0.490499914 -0.625279069 0.175497487 -0.094145298 0.0128034689
+-0.34386158 0.0339907557 -0.226422295 0.108665295 -0.222852901 1.44313097 -0.00200882368 0.90266341
+-0.476756692 0.422871679 -0.836092353 -0.335942805 -1.38204396 0.677695334 -0.701240301 -0.015035837
+-1.18983555 1.41442072 0.0850759 0.543055773 -0.529261529 1.06075549 0.451442063 0.592359543 -0.126587629
+0.114170276 -0.156076044 -0.551455617 -0.833995879 0.0985084772 -0.192740381 -0.502028286 -0.853231728
+0.775450349 0.73182869 -0.0260754321 -0.0359482057 1.4916724 -0.143218756 1.54978502 0.230920672 -0.109014928
+-1.396191 -0.128001839 -1.05026615 0.490095735 -0.923399448 0.467921883 -0.657467246 0.815611839 -0.497886598
+0.630393088 -0.367951751 0.882711411 0.108359985 1.16829109 0.484287709 -0.541256964 -0.890507817 -0.407397926
+-0.88828361 -0.114523068 -0.672031999 0.0423823483 -0.456427068 0.086411953 -0.176608726 0.0559301414
+-0.105245486 1.26723862 0.677460372 0.324853003 -0.375716239 0.273640633 -0.526709378 -0.605606139 -1.27197242
+1.15639961 0.0332801268 0.181678578 -0.765294611 0.955922604 -0.325710475 0.0458228625 -0.953894198
+0.736199498 1.72561216 -0.536651134 0.371007413 -0.414417386 0.340325207 -1.34180367 -0.609455764 0.505743802
+1.10185778 -0.618680239 -0.202894717 0.0257628206 0.366513491 -0.869167864 -0.320331872 0.932352901
+0.220079467 0.688622415 0.0909417644 0.202911258 -0.717899621 -0.161726832 -0.725351036 0.775929451
+-0.516855955 0.365193039 -0.638600945 0.781536162 -0.655189335 0.465055197 -0.557380497 0.133201331
+0.973139465 -0.0609172471 0.90226078 -0.773215234 -0.121984184 -1.00781143 -0.160383135 -0.213276938
+0.208853632 -0.564547539 0.0823648199 -0.333047003 0.0279042795 -0.438352525 0.00804285984 0.993320763
+0.133663669 0.383322895 -0.386514157 0.687323272 -0.455073088 -0.175088108 -1.14825964 0.540605307
+-0.806651533 -0.364403367 -1.47453642 1.96663296 0.331785947 0.838927567 -0.600037396 0.383569449 1.02341735
+-0.260436594 0.487814814 -0.129965648 0.339036256 -1.00755584 -0.368251204 -0.132930338 0.174805745
+-0.994247913 -0.654006183 0.945637822 0.934081793 -0.0731038377 0.0344343893 0.934416413 -0.0843157023
+1.01728904 0.269143105 0.183402538 -1.02302969 0.0217342172 -0.846143782 0.376672506 -1.0983777 0.133533508
+-0.95846355 1.41402745 -0.393723637 0.816374302 -0.479821116 0.151736215 0.801653504 0.337513268 0.989016056
+-0.886984587 -0.390844107 -0.846125245 -0.237291589 -0.538781583 -0.331542224 -0.638606489 -0.216916382
+0.241794243 0.0449015163 -0.11751619 0.0880546719 1.52714038 0.57461375 0.864886045 -0.381894678 -0.0457176343
+-0.941010475 -0.507484198 -1.32522726 1.08369863 0.0742801353 0.456779748 -0.609752119 0.409636617
+-0.548756659 0.27333951 -0.616878808 1.60863876 1.11433697 0.35738036 -0.201616675 -0.141694188 -0.388836205
+-0.807683766 -1.09998488 0.981063783 0.616685808 -0.142838567 -0.481159538 0.0603912696 -0.180578455
+-0.273485899 -0.473721683 0.73027432 -0.353944421 1.83241665 0.586438954 -0.693087995 -1.505584 0.287261546
+-0.577412128 0.0866778269 -1.00423479 0.964916527 -0.11765074 -0.044112362 -1.13608396 0.996533275 0.118538812
+0.515545428 -0.0519693457 1.38309491 0.65937984 -0.867731392 -1.08150291 -0.170571938 -0.416926801
+-0.229086354 -0.630093336 0.357386738 -0.0700649098 -0.485656887 -0.761542499 0.450994194 0.0486266725
+1.04118276 -0.173397914 1.34967327 0.0953649059 -0.194553614 -1.14386237 -0.0605685487 -1.0766319 0.366460204
+-0.715322852 0.442072392 -0.733706892 0.841835141 -0.1731444 0.651399672 -0.322183937 0.779269099 0.276005685
+1.02757168 0.270058036 -0.264214426 -0.503884852 -0.41862452 -0.726426005 0.142969027 -0.365927309
+-0.104339108 -0.580817044 0.425972402 0.418321669 0.114050798 -0.112030603 0.489682347 -0.790636897 2.75193524
+1.05167353 -1.17923975 -2.07128119 0.744008124 -0.499619007 -0.214336604 -1.44075227 1.6832931 0.286550224
+-0.203954563 -1.33161545 1.40452802 0.177663624 0.299986273 -0.335567176 2.0703299 1.10485041 -1.28110504
+-1.60776782 0.112763278 -0.534833193 -0.496108204 -1.19592845 0.927826405 0.106613994 -0.570612431
+-0.763579369 0.578799427 0.244226322 1.19184935 0.899437368 0.283112526 -0.246322334 -0.124838285 -0.534881115
+-0.547297418 -1.10337675 1.01775801 0.320865333 0.251498193 -0.593381763 0.429370999 -0.416993737 0.228071451
+-0.732299209 0.758509636 1.92587304 -0.471642107 0.527499557 -0.681395769 0.436123818 -1.46088266 -0.569074392
+0.316604257 1.30095232 -0.660923064 -0.029382037 -0.375014573 0.384196848 -0.855688572 -0.262588948
+0.411692411 -0.0509502627 1.21253026 0.76895076 -0.557770073 -1.12952912 0.259576499 -0.474504203 0.0744420141
+-0.800185978 0.766224444 -0.199327618 0.0103066759 -0.933924913 1.13000381 -0.0493650101 -0.135450006
+0.909300387 0.41283375 1.32994163 -1.19587553 -0.291016072 -0.788112879 0.00608550105 -0.640740812 0.128570199
+-0.223428667 0.331781477 -0.780444205 -0.184992105 -0.0397322476 0.262023836 0.677587748 0.153254032
+0.802292585 0.224498972 0.113340385 -0.686262965 -0.0526406504 -0.9396227 0.308715612 -0.627077341 0.165309176
+-0.893607795 1.44804156 0.118860021 1.0116818 -0.345491111 0.295101881 1.28085411 0.060307648 0.848072827
+-0.537911773 0.298236638 -0.963321924 -0.303991258 -0.319409281 0.386199176 -0.684352636 -0.252595395
+0.542066991 0.935346067 -0.130329594 0.00447200472 0.262676805 -0.365017205 2.01904964 1.11313295 -0.839239597
+-1.65684795 0.696849644 -0.331877172 -0.323245525 -1.37088895 1.25028479 -0.0685397387 0.30864507 -0.935975075
+1.70556414 0.118246146 -0.199697241 0.560489774 1.17648721 1.57966614 -1.51095653 -0.812174082 -0.428866953
+0.0694308132 -0.942128062 -0.48568666 0.21345517 0.274207354 -0.539238393 -0.25478521 0.411034048 0.277164131
+1.5107348 0.257240951 0.800824881 -0.682738721 0.533735871 -0.72982955 -0.352736056 -1.53033698 1.34350181
+0.0235704388 0.355330676 -0.867114663 1.04458272 -0.286126524 0.152897716 -0.969474137 1.40748692 0.839978218
+0.319433779 -0.275487661 0.304988086 -0.0631949827 -0.686693966 -1.03833735 0.850510597 0.500455022
+-0.256782383 -0.505521357 0.389639229 0.288902402 -0.510955036 -0.580185175 1.6311878 0.0250602867 1.27684486
+-0.243935347 0.317562461 -0.95603931 -0.0676891133 -1.02414811 0.959307671 -0.447918326 0.491263032
+-0.669120312 0.751213133 -0.67685008 0.420248449 -0.651093483 1.0039947 0.290526211 0.738875926 -0.0562250987
+-0.164692461 -0.536840856 -0.436424434 -0.744557261 0.298067182 -0.105329745 -0.0754241794 -0.392767042
+-0.044068262 -0.109509826 -0.168684885 -0.140553311 1.77581978 -0.0313658193 0.966182053 -0.71033293
+0.669120252 -0.708732188 -0.294020116 -1.4254446 0.723914266 -0.717103839 -0.123409711 -1.3629998 1.66936898
+0.158876538 0.726786971 -0.585432351 1.21085286 0.339046955 0.43568626 -0.485294789 0.324092597 0.0728417709
+-0.519772053 -0.776180804 0.130652204 -0.0755288601 -0.684109092 -0.958482146 0.892283201 0.915750384
+-0.124841198 -0.0682054386 1.79887068 -0.19159995 1.40917647 -0.157273948 0.167633548 -1.18565953 -0.113238484
+-1.09920549 0.583931923 -0.938917398 0.303948641 -0.979137838 1.2113235 -0.453845292 0.69366616 -0.542463481
+1.00299799 -0.0684033707 0.988657415 -0.0399887897 -0.350055456 -0.590570807 -0.388241976 -0.689605474
+-0.174691156 -0.570970356 -0.286276758 -0.646608829 0.214799568 -0.0370452292 -0.161613137 0.0181865469
+1.23974824 0.46142596 0.260853946 -0.583728015 0.721757114 -0.443072617 -0.312879771 -1.33788228 1.27505338
+-0.123324081 0.107045256 -1.23636782 1.46431911 -0.173222661 0.321925014 -1.10072458 0.692211151 1.42290306
+-0.467729747 0.241142422 -0.129976496 0.38566193 -1.175174 -0.614813328 0.503983378 0.745314062 -0.716034472
+-0.38036114 0.502242565 0.429646075 -0.591021776 -0.485565096 1.18886507 0.0724191442 0.672736228 -0.210665181
+0.531519771 -0.718389869 0.0853227153 -0.860729396 0.833594084 -0.712557673 0.298416436 -1.0063684 1.22703719
+-0.534739912 0.615665078 -0.694572806 0.258479118 0.825631201 -0.123172022 0.587865174 -0.482330889
+-0.0918116271 -0.83526057 -0.307419479 -0.123859726 0.00672994182 -0.56742841 -0.329600394 0.0138003025
+-0.0862174034 -0.310373813 -0.195312351 0.993851423 -0.135607839 0.114609256 -0.930630445 1.20639813
+-0.260088295 0.229898944 -1.08110297 0.671789646 -1.02323663 -0.366940439 -1.94462729 2.40776634 0.473104775
+1.13275731 -0.68050015 0.516274095 0.812973917 -0.484834105 0.0338070802 0.380950451 0.460004687 -0.649520636
+-0.421252012 -0.106712423 -0.146328628 -1.17588246 -1.15592778 1.47337472 1.0894649 0.170031622 0.0114111677
+0.946795285 -0.287196487 0.628789306 -0.343600303 0.836827874 -0.758066952 0.319583148 -0.848124743
+0.487445712 -1.37536383 -0.0451995134 -1.42145002 1.78233433 -0.207143292 0.8703776 -0.653287172 0.103927188
+0.505156875 0.0605953783 0.492989808 -0.246779621 -0.220059395 -0.544542134 -0.461305439 -0.508228123
+-0.529215336 -0.823549271 -0.695701241 0.601680815 0.0467369966 -0.0106115574 0.0653084219 1.42001033
+0.28302598 1.00277352 -0.406182319 0.257613301 -0.83754909 -0.308655292 -1.27085531 1.02070105 0.0154267009
+0.470342606 -0.62051791 0.593006551 -0.445286781 0.274945557 -0.763871729 1.36806035 0.86917752 0.481418252
+-0.24330309 0.034351252 -0.312676162 -0.650469661 -1.07461464 0.704639256 0.520226419 -0.137401029 -0.44096753
+0.154841602 0.0924296901 -0.352646768 -0.492064744 0.877321541 -0.469161958 1.77561915 0.248207897
+-0.450984061 -1.52371895 0.46963793 -0.603859246 0.13262181 -0.861186802 0.959652305 -0.221588761
+-0.0319623165 -1.12581372 1.13922477 -0.107313596 0.659207523 -0.103191003 1.31834662 0.331767946 -0.669354856
+-1.0287838 -0.0551205352 -0.393203616 -0.261027992 -0.50836134 0.286912292 -0.138193831 -0.537887216
+-0.652012825 0.161061183 0.0126922652 1.26965964 -0.205361366 1.35956013 -0.262676477 0.0908670649
+-0.881654382 -0.147504151 -1.04848397 0.470580548 -0.682924271 0.256699622 -0.91709131 1.19832671 -0.093928799
+0.867628574 -0.425748825 1.02325451 0.21079351 0.846299052 -0.201970682 -0.0246298518 -0.163872197
+-0.434835911 -0.734351039 0.0103581669 -0.221715331 -0.379531533 -0.769664288 0.588341236 0.652471483
+0.00752332434 -0.165829703 0.703139603 -0.827464581 2.63791895 0.765163302 -0.876285493 -1.95567334
+0.739842832 -0.477238774 -0.310110003 -1.45818126 1.33054912 -0.0535356812 0.0747768804 -1.20248187 1.72486973
+0.125766173 0.397700578 -0.599545181 1.84098756 0.498777539 -1.01487052 -1.32323289 0.109755203 -0.321305066
+-0.646204352 -1.07831955 0.467148066 -0.0367739275 -0.504445136 -0.631343365 0.666110337 0.184402362
+1.03268993 0.614746273 0.414669693 -0.379661113 0.199539244 -0.520020783 -0.205111593 -1.05390763 0.945444584
+-0.0187840983 0.268878877 -0.876900673 0.937083125 -0.294198841 0.450810432 -0.85826987 0.726500928 1.74474835
+-0.376838595 0.408557653 -0.441382915 0.455688566 -1.23797691 -0.55976361 0.303579718 1.02897966 -0.725091696
+-0.284723729 -0.0141742593 0.435305625 -0.696965516 -0.36138913 0.585384548 -0.228884563 1.16712451
+0.294809788 -0.200859189 -1.08098781 0.620844126 -0.504372776 0.104219548 -1.01754057 0.786410809 -0.560908973
+0.331991374 -0.935484827 1.40629423 -0.187281758 -0.118675143 0.736490309 0.322425723 0.827338755 -0.967244267
+-0.264434576 -0.569754541 0.00741128763 -0.613486886 -0.10223534 -0.150637984 -0.0522448197 -0.553674996
+-0.215274751 -0.0423217155 0.107035793 0.740469217 -0.0545922406 0.563693762 -0.312456638 0.663796544
+-0.431588143 0.285510689 -0.848091543 0.387799531 -0.940113485 0.030200826 -1.33338428 1.90331054 0.245674431
+1.16438973 -0.568792164 0.219216123 1.1021297 -0.14291361 0.406074435 -0.0167650357 0.489170343 -0.618319392
+-0.36144346 -0.292443842 0.0957896262 -0.886425674 -0.807174206 0.99616164 1.21518302 -0.0975218043
+0.176954418 0.170197874 -0.757612884 1.7613616 0.530504286 -0.17854166 -1.40336323 1.19930589 -0.235466659
+-0.277112931 -1.63434291 1.15732706 -0.542812705 0.698827684 -0.993492484 1.88401031 0.0812200084 -0.315074652
+0.292501986 0.915703058 1.00368786 -1.04585648 -0.642214 0.0494637378 0.16309379 -1.05285478 -0.862613678
+-0.0100000454 -0.0471185856 -0.279557288 -0.109078415 0.475680321 0.406817794 1.43201673 0.615655363
+-0.528476536 -1.41638601 1.48682499 0.264639884 0.274242818 -0.793540061 1.07607305 -0.129830658 -0.149484918
+-1.05194664 1.01293218 0.668391466 -0.304285705 -0.492031962 0.379916459 0.173965022 -0.599615395 -0.667763472
+0.208224729 -0.116572231 -0.287162006 -0.103987791 1.47660184 0.272204936 0.652950883 -0.664813042 0.78873682
+-0.444636852 -0.314363241 -1.29695952 0.932265878 -0.383533806 -0.184670478 -1.30682003 1.56453109 0.246978775
+0.28594467 -0.677467525 1.21725357 0.468845367 0.330026269 -0.274188638 0.356254518 0.048204951 -0.63792479
+-0.745509326 0.300071031 -0.109553941 -0.682633221 -0.936590433 0.834336996 0.660131037 -0.211191848
+-0.172296077 1.49374342 -0.0453859046 1.26186192 -0.083976388 0.172122762 -0.983229101 -0.0788857043
+-0.980737209 0.556107998 -0.818206012 0.224636212 -0.81668061 1.03456295 -0.411438972 0.49205333 -0.399510652
+0.780915856 0.0588388219 0.941746533 0.211809173 -0.4401021 -0.670123696 -0.478484809 -0.633639693
+-0.201822892 -0.58780539 -0.294086248 -0.562096179 -0.00477753533 -0.107641272 -0.128029406 -0.181847051
+1.21960783 0.208506897 0.0211192872 -0.674776018 1.12687433 -0.159420133 -0.214452937 -1.12738609 0.725910008
+-0.752592862 -0.642421424 -1.62867653 2.29568601 0.531207204 0.625745058 -0.580828071 0.625236332 0.923123717
+-0.382149637 0.167902946 0.221869856 0.420157462 -0.871885896 -0.521384954 -0.126096591 0.0339989737
+-1.2114377 -1.13833058 1.24491513 1.19534814 -0.0842387155 -0.0992997736 0.962507546 -0.00972226262
+0.607039213 -0.0316507705 0.461830914 -0.581690311 -0.0359939337 -0.732034922 0.318530202 -0.951900184
+-0.130825922 -1.199615 1.37791383 -0.133947745 0.628100336 -0.369479358 0.0663660839 0.512049973 0.0229636617
+0.818940043 -0.55251193 -0.391923577 -0.687931299 -0.0522795059 -0.584854305 -0.61101371 -0.850131571
+-0.407223225 0.23938933 0.165785268 -0.142877892 0.13574627 0.726196229 0.431064337 -0.18727015 -0.891209662
+0.244016677 -0.441096097 -0.265261471 -1.08592761 1.62719262 0.659221649 0.616245687 -0.288916379 -0.334578842
+0.489561588 -1.27266848 -0.537436366 0.812764704 1.34372139 -0.374970913 0.154317185 -0.94704932 -0.329804987
+0.117045946 0.489486992
+    """,
+    """
+-0.282260358 -0.449561387 -0.360404193 0.0831835046 -0.656490743 -0.114989378 -0.71695441 0.118100896
+-0.225420177 0.11902824 -0.0352178141 0.517876446 -0.857243955 0.182145938 -0.373699307 0.395067811
+-0.377475172 0.413190573 0.030224897 0.607640982 -0.592745543 -0.13782759 0.311359972 0.575657308 -0.464713454
+-0.496338546 -0.507792294 -0.484967083 -0.417052507 -0.087973997 -0.166463509 0.100347176 -0.519511461
+-0.288452268 -0.665040731 -0.201647863 0.144486189 0.226198539 0.119279966 0.349684805 -0.43360734
+-0.323199868 -0.126404926 -0.0653123781 -0.477001488 0.036051672 0.135782182 0.285414487 -0.61411047
+0.0864479616 -0.244800523 0.195459589 0.00440586777 0.504337728 0.288278162 0.625341892 -0.388763487
+-0.614885271 -0.235193163 -0.243567735 0.0509621464 0.0883727148 0.0919058099 0.310388207 -0.586015224
+-0.483420819 -0.515744448 -0.272695243 0.807328939 0.519685328 0.635501385 0.579229712 -0.362978756
+-0.361530006 0.297742218 0.192388788 -0.138637051 0.225570321 0.319008261 0.506681323 -0.597638369
+-0.268466413 -0.177291423 -0.0877349824 0.464842319 0.66327703 0.595465422 0.683006406 -0.410941631
+-0.369940966 -0.456601322 -0.324375898 -0.241016164 -0.153685242 -0.295201063 -0.0452810228 -0.331671983
+-0.147035673 -0.537385106 -0.0930449739 0.162072152 0.186745808 -0.0281339325 0.155416757 -0.483180732
+0.00524231 -0.24926956 0.0463976078 -0.360481769 0.224356562 -0.268566638 0.317499399 -0.418981642 0.644190669
+-0.491389424 0.405479759 -0.134552315 0.738531351 -0.16655083 0.46435225 -0.323415846 -0.406193018
+-0.355326951 -0.283560544 0.163548082 0.174058765 0.0758425817 0.206198335 -0.344618529 -0.194346413
+-0.519485056 -0.276561469 0.7893067 0.662324071 0.424491465 0.450743794 -0.321917862 -0.0810505152
+0.0353622586 0.194453672 -0.00337969302 0.435708135 0.18367739 0.451054096 -0.466715336 0.187019765
+-0.391587526 0.150121272 0.30433929 0.844884157 0.138140559 0.665943682 -0.133753017 -0.259311527 -0.317464054
+-0.127949983 -0.230448574 0.00787077378 -0.347768694 0.00529412739 -0.004593655 0.0646949336 0.0357012749
+0.190713897 -0.270749569 0.573586047 -0.198663577 0.390359372 -0.185458601 0.405754298 -0.00036714715
+0.416520864 -0.26604566 0.201401725 0.519414604 0.437713236 -0.443592936 -0.394784868 -0.244455114
+-0.238617614 -0.367817819 -0.274213165 -0.108088285 -0.0125267673 -0.401635259 -0.149160087 -0.38441062
+0.0130566563 -0.0453426875 0.00155261008 0.0256315749 0.261499286 -0.333123326 -0.17032674 0.201598957
+0.0957522988 -0.493137449 -0.21193932 0.110554539 0.277972668 -0.364647865 0.227045402 -0.0683411285
+0.329455346 -0.24115783 0.179675773 0.129636377 0.405931562 -0.369910181 -0.517832756 -0.017609803
+-0.147487149 0.0062081106 0.0193486959 0.210595071 0.263047844 -0.371596664 -0.392653614 -0.261286795
+-0.0895446986 0.426237017 0.308792919 0.467175752 0.415151209 -0.334920734 -0.383256793 0.456080854
+0.330419093 -0.210738525 -0.0713777915 0.425216675 0.410866946 -0.517454386 -0.157136559 0.0784318745
+0.173175886 0.0757698342 0.145433202 0.45914185 0.30853352 -0.349645853 -0.490337342 -0.252765745 -0.334282875
+-0.177082986 -0.257285893 -0.124632843 -0.125733331 -0.233102858 -0.331947148 -0.405910105 -0.276070654
+0.21977374 0.0889115855 0.279230624 0.15347515 -0.207734466 -0.286645949 0.192805678 -0.0278126989
+-0.291003615 -0.175882638 0.123724982 0.120819107 -0.256802857 0.0632042214 -0.0978304148 -0.0147485808
+0.161494896 0.273465097 0.359679937 0.367856443 -0.155015349 -0.532697856 -0.0735086352 -0.376145422
+0.150893211 0.0286778063 0.187024698 0.129185244 -0.253887355 -0.477874726 -0.276794553 -0.429412037
+0.862845182 0.343141496 0.749340951 0.317925781 -0.100989945 -0.366223156 0.441775829 0.0575746 0.0148399454
+0.00810789503 0.525671005 0.29531157 -0.315813839 -0.323086023 0.000834398088 -0.11019215 0.484068513
+0.403745204 0.793614268 0.392932624 -0.301902473 -0.306643456 -0.370504677 -0.0922036543 -0.342244834
+-0.270077705 -0.276605546 -0.0213767067 -0.233108878 0.079475008 -0.294685066 0.158777282 -0.0851743072
+0.0798670352 -0.271739572 0.117966622 -0.206258386 0.246957064 -0.0704874992 0.168033272 -0.538494289
+-0.0640482903 -0.197152212 0.120160893 -0.201830178 0.736428738 -0.249661565 0.494873941 -0.369746089
+0.429496527 -0.338010639 0.321035773 -0.223509818 -0.376508594 -0.0647290871 -0.0678496361 -0.0133022284
+-0.0142331021 0.0347889736 0.136728719 -0.168542117 -0.0835994482 -0.29719615 0.0761502311 0.37918058
+0.262100279 0.225460574 0.308960468 -0.262599796 -0.018387327 0.364223957 0.354156256 -0.143178016 0.123121157
+0.156487554 0.31132409 -0.34106794 0.378011048 -0.114201292 0.48787275 -0.0535662323 0.396775305 0.0124435639
+0.416227907 -0.105232395 -0.378471017 -0.287102968 -0.331660956 -0.169935226 -0.190956324 -0.312719733
+-0.246376455 -0.0583284758 -0.0320762843 -0.446221858 -0.20532532 0.270239472 0.115530819 -0.0726739988
+-0.000947284629 -0.167425931 -0.0144378524 -0.0126252864 -0.111603118 -0.336580127 0.120208897 -0.117096931
+0.0124763045 -0.157246962 0.526510417 -0.257261306 0.217128292 -0.0450736471 0.545548618 -0.0728334635
+0.206960291 0.00858877786 -0.342748404 -0.106098823 -0.355944872 0.237918183 0.019268414 0.0495781004
+0.034247268 -0.00646007713 -0.214038134 -0.299961984 -0.323530555 0.83424288 0.470503896 0.48440358
+0.232826501 -0.0523712076 -0.0498494022 0.181301251 0.0432694331 0.0892143846 0.224630252 0.280680984
+0.229641035 -0.209591642 0.116032325 -0.204681575 0.0205100067 0.388295144 0.603435218 0.305283874 0.361257941
+-0.318817228 -0.376291156 -0.108507998 -0.193291277 -0.532102704 -0.423330575 -0.0109275235 -0.157140389
+-0.207612336 -0.0491482541 -0.177047104 0.0275800526 -0.173225582 -0.168246925 0.127609655 0.063378416
+-0.0521054119 -0.150798395 0.238298103 0.0304745845 -0.455193341 -0.422973126 0.241938248 0.0757039264
+-0.0584437214 0.279672682 0.139052123 0.32761839 -0.244507357 -0.0498437397 0.273750067 0.22596094
+-0.220064327 -0.567477226 0.402794689 0.205474764 -0.206752315 -0.254579246 0.223887563 0.0791596845
+-0.308294147 -0.337554961 0.0923169106 0.139532954 0.402901649 0.0544653051 0.486164361 0.234335423
+-0.269981295 -0.576501071 1.17776275 0.624616444 -0.39606607 -0.636702895 0.596757293 0.25608936 -0.30455029
+-0.3033126 0.681976795 0.511352122 -0.0800036266 -0.217038885 0.666195095 0.332105279 -0.0982582718
+-0.513839006 -0.0168200694 -0.279724061 -0.247281864 -0.478569686 -0.0733628348 -0.287150651 -0.183257714
+-0.275855899 -0.223912597 -0.274822652 0.256009758 -0.145109013 0.25795114 -0.042953819 0.011636354
+-0.301487744 0.454938382 -0.0471831411 -0.332557529 -0.486075491 0.252372861 0.000388713466 -0.0473295636
+-0.0593536459 0.208386794 0.0410705842 0.0858571827 0.0150776245 0.48292762 0.153802305 -0.0211264361
+-0.564626753 0.271348625 -0.240477294 0.0892118663 -0.248588681 0.239605978 -0.044885505 -0.0626251251
+-0.472313762 -0.014554644 -0.333331615 0.78418839 0.181454897 0.740703344 0.159356937 -0.0346947573
+-0.56604743 1.03274655 0.27024588 -0.095829837 -0.368410349 0.719355822 0.229541957 -0.244848132 -0.408666611
+0.520950973 -0.0189162027 0.374307066 -0.0178472754 0.839635372 0.280365378 -0.0324280895 -0.135590702
+-0.229630202 -0.166226417 -0.463561714 -0.460662693 -0.295934439 -0.283131063 -0.0244210847 0.208196983
+-0.234918177 0.121354669 -0.177168027 -0.175198227 -0.222241879 -0.0115131568 0.0433497541 0.169076025
+0.144872606 0.149086952 -0.498642474 -0.253981024 -0.103067867 -0.0400737524 0.00175077503 0.759128273
+-0.0354176871 0.542764843 -0.29531768 0.185103104 -0.0867907032 0.172518507 -0.183263659 -0.400464296
+0.269765228 0.197496206 -0.152888 -0.286760986 -0.00956594106 -0.0151942847 -0.0559187718 -0.0835327432
+0.0874808654 0.284845769 0.248465613 0.0883722678 0.229068324 0.131249428 -0.178047091 -0.252689153
+0.929136038 0.667129934 -0.433771521 -0.412480384 0.288902581 0.104805633 -0.246633291 0.259699345 0.440098107
+0.706687272 -0.255977094 -0.0390682071 0.151392892 0.31018582 -0.0302506462 -0.285939574 -0.142524287
+-0.270730793 -0.232279137 -0.397131741 -0.258925945 -0.403577387 0.0066374396 -0.044525858 -0.223250911
+-0.137951419 0.190967843 -0.0655331537 0.0366527252 -0.0401368961 0.0855074599 0.00342894555 0.266344905
+0.0322277062 -0.343083948 -0.172697932 -0.0222308654 -0.142164871 0.0758387893 0.434537351 -0.00381195359
+0.22058171 -0.113927633 0.121089399 0.110828921 0.119405665 0.0514903218 -0.346637875 0.170326516 -0.158972591
+0.147119686 -0.0966556519 0.0644826144 -0.123025842 0.077654101 -0.132545322 -0.124343656 -0.18805635
+0.691749573 0.157058612 0.35943377 0.0831447914 0.0466914363 -0.24205105 0.673768342 0.208381131
+-0.00124037068 -0.12642993 0.411014795 0.0397171453 -0.0728262663 0.0897569209 0.33295083 0.237064824
+0.236203417 0.282008618 0.519204915 0.205856681 -0.332360387 -0.280806869 -0.151845396 -0.267505616
+-0.170014337 -0.233797461 -0.198747635 -0.155693367 -0.119863361 0.0388482288 -0.334695876 -0.0271427687
+0.0746989027 0.0643284395 -0.00560494559 -0.00350022363 -0.0391616635 -0.0512551181 0.09896072 -0.00264629559
+-0.227828145 -0.0915083066 0.105427347 -0.000980251934 -0.0846792907 0.420198441 -0.0851073116 0.214740679
+-0.152114838 0.287370861 -0.0211970154 0.128592312 -0.0604426302 -0.384223998 -0.00574829336 -0.266637802
+0.198095798 0.0998776853 0.178691655 -0.00695951609 0.013987625 -0.266349554 -0.249142498 -0.305659026
+0.644822657 0.252037853 0.493560702 0.0962342247 -0.02565342 -0.289912909 0.408958673 0.0415590666
+0.0739858672 0.0151880011 0.386058092 0.0981149897 -0.297393203 0.0492774397 -0.050748542 0.00213486305
+0.204302564 0.191734701 0.278220564 0.0471335873 0.101362526 -0.371115804 -0.126421377 -0.534061193
+-0.0184616409 -0.192099199 -0.170153439 -0.422362745 0.0821115151 -0.255722702 -0.371541113 -0.413169831
+0.558449268 0.0978366435 0.189702898 -0.109209731 0.102432556 -0.154098392 0.255529702 -0.241179094
+-0.105463497 -0.115130678 -0.0314776488 -0.22244361 -0.0101011926 0.251543671 -0.122733667 -0.127957463
+0.238987893 0.258603454 0.151684031 0.0168172177 0.234067127 -0.455228388 0.0264781751 -0.457368106
+0.339535356 0.00895752572 0.087191835 -0.14935936 0.0553319491 -0.376888067 -0.303458661 -0.711173892
+1.1398983 0.287382782 0.768516123 0.0485656224 0.282114744 -0.225866646 0.416080981 -0.198540449 0.224271074
+0.0765312314 0.236277372 -0.0428373739 -0.0730023161 -0.183228761 -0.110935383 -0.46233204 0.747761309
+0.288312167 0.634714067 0.0909382403 -0.0463201925 -0.161006808 -0.281098157 -0.229674518 -0.0645841286
+-0.249788851 -0.322535366 -0.337844908 0.0467713028 0.174694762 -0.332266122 -0.0351995043 0.0697987974
+0.0482987985 -0.303823382 -0.101485975 0.0122004608 0.319143206 -0.0372038595 0.0476849191 -0.291095614
+0.055073563 -0.27774027 -0.118499823 -0.0155130867 0.800769627 -0.281136394 0.271407694 -0.252035409
+0.455436915 -0.423496723 0.0385499671 0.0153824156 -0.280553192 -0.166915655 -0.27219215 0.32431221
+0.0698702559 -0.00322438614 -0.147755012 0.140736863 0.0865089074 -0.190814093 -0.123487204 0.530166805
+0.252818793 0.124764577 0.0235567484 0.00535979215 0.0434983112 0.251141131 0.0690500364 0.0556729585
+0.193674326 0.018756194 0.0446729213 -0.013857197 0.504555583 -0.142481431 0.0987437814 0.0801823139
+0.462360173 -0.13637501 0.0574422665 0.227141157 -0.262497693 -0.292450279 -0.553842843 0.136737406
+-0.224019453 -0.339207828 -0.575152755 0.255439013 0.1251221 -0.440894902 -0.311744422 0.362388164
+0.0697327405 -0.305031091 -0.365240037 0.0938775316 0.147216558 -0.0812720805 -0.26190725 -0.103542477
+0.0384117775 -0.270495296 -0.258967519 0.238089114 0.682851434 -0.328632385 -0.0165044107 0.0663930178
+0.436347723 -0.353655815 -0.0840812102 0.273144305 -0.303160787 -0.169568509 -0.630927444 0.471935838
+0.0987683684 -0.0255946033 -0.253279209 0.205966413 -0.0913010687 -0.344226539 -0.528509676 0.935665488
+0.417673111 0.237482443 -0.044868242 0.164988503 0.0201705396 0.129397765 -0.184763849 0.256559461 0.324943274
+0.0947156325 -0.0469187014 0.0392874256 0.346164316 -0.253713846 -0.179887518 0.592412472 0.536487877
+-0.0692772195 0.0385635979 0.0690552741 -0.378286928 -0.0677950829 -0.356452435 -0.23714973 -0.426710933
+-0.0873110592 -0.326375991 0.0686208978 0.0958153009 -0.158964679 -0.0593419969 -0.00923347939 -0.156820178
+-0.0333845913 -0.117072523 0.1338173 -0.117578208 0.29182741 -0.102278233 -0.267186105 -0.465807676
+0.168290541 -0.18792142 0.157101691 0.326058745 0.177366182 0.16607663 -0.152573109 -0.0646065176 0.114354514
+-0.0292167664 0.10479027 -0.427562326 0.354844064 -0.116599247 0.154194817 -0.297580034 0.140411779
+-0.173405081 0.0470953099 -0.209238052 0.0601991937 -0.117428757 0.516336441 0.0361825898 0.406648576
+-0.070660159 0.0334939845 -0.420131326 0.951834261 0.334695816 -0.149552092 -0.509408116 0.525478184
+-0.00185011665 0.00420500338 -0.129348099 0.550700009 0.280367762 0.0251725465 -0.203412667 0.360390455
+0.00994380843 0.206509441 -0.40904057 0.0917549953 -0.443900526 -0.0933107808 -0.476894557 -0.154099569
+-0.599172652 0.0476388521 -0.167391196 -0.197318494 -0.480866969 0.426184595 -0.156238198 0.247288287
+-0.319393367 0.305302799 -0.267889231 0.3920151 -0.252129793 -0.0958895087 -0.460554779 0.039301686
+-0.41121614 0.181514978 0.137469783 0.08918681 -0.160656109 0.240960374 -0.0702690855 0.352647573 -0.112489209
+0.334697872 -0.455817312 0.234520957 -0.470851451 0.256232053 -0.259882599 0.0793162957 -0.356496453
+0.20795612 -0.398110002 -0.154667035 -0.562274039 0.976903141 0.260572851 0.645138919 -0.252135754 0.356812686
+-0.493268162 0.905059993 -0.0637619719 0.116144083 -0.432277471 0.623220325 -0.26822862 -0.0272735152
+-0.273712754 0.398422658 -0.180815786 0.501350522 -0.1288836 0.757398784 0.0409200154 0.161441222
+-0.0940929353 -0.0949529186 -0.282997549 -0.245381713 -0.511384666 -0.338881969 -0.561139464 0.202287093
+0.217780799 -0.123047791 0.0194717292 -0.0597082376 -0.130712509 -0.358956069 -0.297921807 0.173679575
+0.254048556 0.152230516 0.0503946505 -0.320450604 -0.336428404 -0.151654467 -0.221253306 0.280457497
+0.708220184 -0.0562398881 0.385595649 -0.248449638 0.16422981 -0.305739343 -0.0670734346 0.153541848
+-0.288526237 0.205114096 -0.133101061 0.165225416 -0.310748249 -0.112873532 -0.357135147 0.247310668
+0.0688149929 -0.0329536051 0.0514199957 0.354103178 0.0102143195 0.0569594093 -0.187305778 0.0870457143
+-0.119457379 0.7630198 0.307311535 -0.172207072 -0.268659115 0.162625089 -0.255316556 -0.0137542952
+0.253677577 0.228938296 0.458066046 -0.0647880659 0.138123319 -0.0480173081 -0.0820742697 0.263809979
+-0.235553399 -0.121492922 -0.5271824 0.0100591518 -0.465330392 -0.367223352 -0.644189596 0.334556997
+0.119318821 -0.250701845 -0.256819308 0.179619581 -0.103400879 -0.202400595 -0.368012011 0.318695813
+0.108210854 0.219410107 -0.133942381 -0.11819052 -0.31827125 -0.0871349424 -0.347298563 0.298641086
+0.551244378 -0.0426589958 0.0569812059 -0.0630032942 0.0193292126 -0.1392515 -0.0946853161 0.44299826
+-0.325087279 0.115488522 -0.455079913 0.350131452 -0.0836867988 0.0138027053 -0.473004311 0.347888529
+-0.0793320462 -0.188593313 -0.35922721 0.81553793 0.148386419 0.153029993 -0.328347564 0.300872743
+-0.194643274 0.579173326 0.0487521775 0.0737428144 -0.141444311 0.247196555 -0.0853131786 0.160366565
+0.300571024 0.166976467 0.0371413007 0.321367145 0.335214227 0.289394051 -0.0251341313 -0.0367958359
+-0.121562488 -0.242781147 -0.289020866 0.255257308 0.216561228 -0.209160939 -0.0402338319 0.111460768
+0.0257267784 -0.238900229 -0.23425661 0.183154762 0.527899086 0.0229121093 0.158685416 -0.129354805
+0.197343707 -0.237179354 -0.172229856 0.0328278504 -0.00286350702 0.0516205914 -0.0932175592 0.369983494
+-0.209249124 -0.105487257 -0.535719633 0.0356788598 -0.23428452 -0.277165055 -0.671317756 0.309896946
+0.0136225941 -0.368460596 -0.323575109 0.394886822 0.01525083 -0.133075505 -0.48991996 0.332480997
+-0.0157225206 0.269478351 -0.245201305 -0.114312708 -0.293614835 -0.0860787407 -0.446114987 0.263629973
+0.380855292 -0.077274479 -0.0971392095 0.13139607 0.110834099 -0.0262393672 -0.36382398 0.375580788
+-0.299034774 0.0959924087 -0.606383979 0.296748251 -0.0253713764 -0.0426982045 -0.3512007 0.191607296
+-0.18655318 -0.256333619 -0.631450117 0.981499434 0.311673164 0.452532172 -0.343020022 0.400404334
+-0.174958855 0.42568621 -0.222908139 0.276275754 -0.212026641 0.174521893 -0.184034556 0.18189764 -0.176945314
+0.0158048477 -0.389622837 0.642726421 0.161175117 0.402024925 -0.229679346 0.461018234 -0.0707629025
+-0.286737889 -0.483707786 0.0670501813 -0.333355576 -0.572959185 -0.758671701 0.484099358 0.296101838
+-0.337593645 -0.2920762 0.328185499 0.00158686365 -0.520032585 -0.681254447 0.368489206 0.243450671
+0.0802553445 -0.286973447 -0.118131198 -0.137078807 -0.429455578 -0.57453841 0.309791356 0.75899756
+-0.265143782 -0.0474050604 -0.00160359021 0.330603331 -0.539090216 -0.274168551 0.599792421 -0.112474672
+-0.0500192754 -0.485622853 0.465405256 -0.177843079 -0.276998371 -0.56099081 0.445851773 0.0392889529
+-0.380450696 -0.512644172 0.765274405 0.268068999 0.0286525246 -0.275476515 0.425270557 0.0660480112
+0.234043345 -0.214759588 0.201557741 0.178260505 -0.191297606 -0.367345065 0.24736011 0.399408937 -0.202596709
+-0.209839821 0.324530393 0.466326714 -0.37311852 0.169831142 0.476570427 -0.0517700762 -0.624669552
+-0.841169178 0.677365601 0.273131728 -0.194429353 -0.228019103 0.197322741 -0.26134187 -0.572586238
+-0.712605596 0.544916868 0.648498356 0.0964419171 0.0493220985 -0.166272789 -0.125199646 -0.253192723
+-0.372186273 0.143985897 0.0827615485 0.113892309 0.0929269493
+    """,
+    """
+-1.30974007 -0.694600105 -0.221692547 0.238421604 -0.709859192 -0.224480808 -0.244147778 0.0258584917
+-0.166952446 0.267558455 0.11888288 0.408484787 -0.129292503 0.0758116394 -0.00490947068 0.269124061
+0.0315266661 0.333964884 0.0201075599 0.3440651 0.00990518183 -0.0382740721 0.0138323056 -0.0356605537
+-0.916172802 -0.497219115 -0.537691653 -0.26050669 -0.422880918 -0.118088856 -0.123702221 0.105776891
+-0.306222945 -0.0659507513 -0.133810252 -0.0208540261 0.0428937562 0.308851004 0.0810243338 0.144580334
+-0.282410562 -0.103887215 -0.0261081196 0.175951019 -0.0560802221 0.0391401276 0.0356039926 0.167069674
+0.0697995722 0.222722545 0.0834376737 0.109757364 0.14155446 0.197755903 0.0374590568 0.0553213209
+-0.358596355 -0.213532016 -0.0182318781 -0.0938790739 -0.0219760928 0.0411475413 0.370056659 0.190286353
+0.0635719448 0.0269021653 0.114338428 -0.113833785 0.24697794 0.209115177 0.269420445 0.0738582835
+0.0611567497 0.000951050897 0.139249951 0.0162654631 0.102187708 -0.07334885 0.295890152 0.0190325715
+0.192748517 0.0109109329 0.0124049736 -0.16468747 0.0893199444 -0.122513123 -0.0648143739 -0.388758659
+-0.461628795 -0.391413987 -0.414929301 -0.258535415 -0.272811711 -0.0966051444 -0.223408386 -0.0837287158
+0.0312409569 0.134021297 -0.0465286151 -0.12098933 0.124482714 0.298814952 -0.139971554 -0.0783859268
+-0.0485580452 0.100075178 -0.0368225574 0.12207073 0.0234321542 0.0472704023 -0.0459483117 -0.125556141
+0.339002103 0.239394575 0.099163048 -0.010035296 0.166609168 0.112629347 -0.140963927 -0.326967984
+0.0812000483 0.111604251 -0.0073006358 -0.112939075 0.185571969 0.0727502629 0.101563849 -0.0980267674
+0.339396119 0.207531407 0.103846662 -0.224065319 0.268040478 0.0476896092 -0.0288666748 -0.268604815
+0.381515652 0.137793407 0.186200216 -0.000787989236 0.243876368 -0.0469704494 0.0877445415 -0.2135939
+0.419516891 0.0857977942 -0.0373821668 -0.364437848 0.0786872357 -0.221509963 -0.301061511 -0.751443088
+-0.350831926 -0.217279315 -0.20858933 -0.230254278 0.275029361 0.208288088 0.0886147395 -0.180843592
+0.0694128349 0.0867263526 -0.24637486 -0.45632866 0.466870874 0.117379293 0.200859398 -0.165346727
+0.0851865932 -0.211039171 -0.299896628 -0.705384791 0.553816617 -0.0160207842 -0.606711447 -1.27817309
+-1.30822074 -0.684273779 -0.768178582 -0.153798074 -0.811406076 -0.21885483 -0.321583539 0.258079082
+-0.62162596 -0.216564149 -0.285810083 0.0214686375 -0.200685784 0.274264157 0.0223374907 0.340365201
+-0.776873708 -0.0951206908 -0.228347868 0.314437509 -0.388940811 0.0130849835 -0.0475474261 0.353750676
+-0.244834185 0.0613986291 0.0679850951 0.325645149 -0.0501480736 0.311685354 -0.0529574789 0.324953377
+-0.74587369 -0.226927727 -0.190671712 0.0902832448 -0.235161468 -0.0232070461 0.265919447 0.396071494
+-0.172392219 0.0598632507 0.0299278125 0.058742132 0.0705098137 0.226389691 0.247832626 0.347683012
+-0.272725493 -0.0180069152 0.103063323 0.311369389 -0.0299735386 0.0567022078 0.226557523 0.408517599
+-0.0711092576 0.0556843095 -0.0177310035 0.105762817 -0.0539797321 0.0164567791 -0.0200248454 -0.00639502192
+-1.00152647 -0.623348415 -0.47238338 -0.222830042 -0.446822971 -0.104351595 -0.150968626 0.0978904441
+-0.288958222 -0.0579254143 -0.139482841 -0.0246769972 -0.0159060061 0.282710254 0.0701990277 0.193576708
+-0.43779701 -0.131424472 -0.130594924 0.164689094 -0.113338053 0.064927645 -0.000451033789 0.20898138
+0.0117657129 0.200597838 0.128762066 0.187797308 0.150598109 0.217983246 0.0336389095 0.198180988 -0.31656906
+-0.189612269 -0.0399254337 -0.105023861 -0.069581002 0.0432787612 0.260888964 0.228480354 0.0344293565
+0.0919323489 0.0973618478 -0.0399365425 0.183147281 0.225517407 0.204218581 0.0651524588 0.0560822003
+0.0203328896 0.122148253 0.0467103645 0.0867147967 -0.0589247383 0.296650052 0.0257267822 0.183915287
+0.0122332256 0.0353534147 -0.124101564 0.0617252067 -0.134291038 -0.15834415 -0.432329357 -0.906785905
+-0.459050834 -0.548941851 -0.0919357836 -0.592342138 -0.193526745 -0.278200328 0.0364129171 -0.334861219
+0.000362241815 -0.204272091 0.0600680858 -0.0951275229 0.338484347 -0.11525666 0.152973905 -0.345295697
+0.1148073 -0.0675503016 0.353206933 -0.166103557 0.0719295591 -0.115486525 0.147472098 0.0498685874
+0.268726468 0.0909544975 0.226848811 -0.0095793074 0.222969353 -0.168929636 0.0753366798 -0.332803786
+-0.000640749 -0.061982397 0.0441421419 -0.0592586324 0.0713235736 0.0702802017 0.19831647 0.0681637302
+0.173884884 0.0329987966 -0.0251026675 0.0536599569 0.197377622 -0.0667464137 0.0657600835 0.0669651181
+0.184341654 0.154245436 0.217421189 0.0978892818 0.0134541746 0.0888759494 0.0846197903 0.175418615
+0.122538112 0.0262660533 -0.114795126 -0.00703867525 -0.0877278596 -0.287996024 -0.334710151 -0.59052074
+-0.397883743 -0.454716742 -0.247563899 -0.281104326 -0.0546280593 -0.247154593 -0.0715443417 -0.0272883046
+0.0773500726 -0.134720057 -0.055195611 0.0979270861 0.308675975 -0.132767513 -0.0654435307 -0.0689635351
+0.0893771648 -0.0132301571 0.142204449 0.0197652746 0.0505758636 -0.0938854516 -0.03975375 0.260649323
+0.28467223 0.0923608094 -0.0174401551 0.124711044 0.0864296854 -0.190921858 -0.292840272 0.0487085357
+0.0298252963 0.00236272393 -0.113433592 0.109052673 0.0789789185 0.110329039 -0.0658783838 0.362703264
+0.203400597 0.071038112 -0.16730915 0.214446798 0.0572394915 -0.111319281 -0.240886509 0.317464292 0.208156958
+0.154039159 -0.0751196072 0.23290509 -0.075963594 0.0408599786 -0.254271448 0.450186312 0.0866276026
+-0.0151642496 -0.276968837 0.0699215233 -0.23149465 -0.438638031 -0.708750665 -0.996458352 -0.48454082
+-0.444724768 -0.109188721 -0.539725542 -0.16472663 -0.198129222 0.0862012058 -0.321657836 -0.0441905819
+-0.0633761287 0.0856997967 -0.224863261 0.130015954 -0.0106997043 0.112630807 -0.32974717 -0.0160410032
+-0.0853738561 0.356691539 -0.251031905 -0.0974727049 -0.0159020759 0.172085822 0.0589210466 0.163391411
+0.157018647 0.2363379 -0.0529422611 0.000541812275 -0.0943959728 0.0879877806 -0.336311966 -0.0921002552
+0.0814091936 0.0904475376 -0.0979114994 -0.0788260549 0.160561457 0.176880181 0.0874093547 0.158712015
+0.174772337 0.193565369 0.0694986731 0.121061042 0.16139172 0.0771942884 0.0661111996 0.0593189113 0.221125081
+0.260661393 -0.00397480326 -0.0539728887 0.13155967 0.0399513058 0.163536817 0.0810232237 0.0740558431
+-0.0285824612 -0.018818723 -0.170630023 -0.103884205 -0.327979714 -0.647979915 -0.398377568 -0.326064676
+-0.164833546 -0.369425058 -0.239795387 -0.161505997 -0.049133081 -0.0766876414 -0.0270125885 -0.0043879617
+-0.0757158846 0.0583916977 0.172722474 -0.0990520865 -0.0752383769 0.0323193036 0.0224647131 0.0835964084
+0.264781624 -0.0674490407 -0.08711721 -0.00320683978 -0.0781843215 0.336390883 0.186619118 0.187214017
+0.093123585 0.143251777 -0.0272945166 -0.164384633 -0.254779905 -0.011312387 -0.106990322 0.117208235
+-0.053935267 0.00803625863 -0.0432961062 0.239385456 -0.0577937476 0.282074779 0.12173073 0.300983429
+-0.166204289 0.208321542 -0.00611018017 0.0769410655 -0.36090523 0.264647514 0.102260597 0.309431911
+-0.0668581873 0.0546449982 -0.212167561 0.1218215 -0.333035588 0.401673406 0.0430462621 0.0507022552
+-0.351607025 0.0143101122 -0.212841183 -0.309200048 -0.72910279 -0.637687564 -0.279996365 -0.418309122
+-0.0612308048 -0.392292887 -0.226780772 -0.32313627 -0.0860661939 0.0694655478 0.222853377 0.0235632528
+0.117659822 -0.0920658186 0.182265818 -0.213823408 -0.134231687 0.030239176 0.171853811 -0.0108317528
+0.278766841 -0.110716358 -0.0988958701 -0.116258591 -0.126031324 0.230997443 0.262544572 0.215791687
+0.199570522 0.0504845418 -0.0165284257 -0.344032317 -0.285631806 -0.0652880892 0.105749555 0.0163785592
+0.023870917 -0.0450938493 -0.0641998127 0.0354896188 -0.073856473 0.355376989 0.243246734 0.12902303
+-0.0522426218 0.17826879 0.0642487928 -0.0844865665 -0.269853443 0.282300264 0.284051895 0.174774125
+0.202339947 0.0252229068 -0.212557256 -0.0211101975 -0.299612224 0.434943497 0.232595026 0.0110512841
+-0.190363497 -0.070583716 -0.369862407 -0.415809363 -0.727873266 -0.367049724 -0.219867483 -0.26207462
+-0.170569286 -0.206468806 -0.227591068 -0.275818378 -0.368300349 0.190347373 0.207026452 0.0223509613
+-0.121714406 -0.0565008484 0.0345432274 -0.277813882 -0.422905833 0.268546849 0.112457402 0.0710186437
+0.0373644941 0.00210315874 -0.259453923 -0.207773864 -0.46467033 0.523471415 0.214017212 0.169058576
+-0.187052891 0.0191880874 -0.192494646 -0.505975008 -0.72609657 0.248470008 0.0814109594 0.0948521346
+-0.238750294 0.0961533636 -0.135868371 -0.0911560953 -0.419523895 0.556925833 0.258555233 0.0575268008
+-0.389145643 0.12357457 -0.153509557 -0.361928672 -0.763765693 0.532615066 0.0265262667 0.14736937
+-0.267914891 0.162179962 -0.382422358 -0.0449043885 -0.865753233 0.571064532 0.0028280355 -0.100695945
+-0.625475764 -0.0946711376 -0.712916017 -0.697457969 -1.18317461 -1.35458839 -0.842934966 -0.756653666
+-0.0939737931 -0.851852596 -0.262768894 -0.198386893 0.227716535 -0.691996098 -0.20059073 -0.254314691
+0.0957951024 -0.194188923 0.226985648 0.0429831967 0.380137712 -0.66504252 -0.133108109 -0.170004874
+0.241980687 -0.269057602 0.0282123163 0.00075894763 0.427425385 -0.233314142 0.101613879 0.0345349312
+0.322600245 -0.0371794924 0.300488651 0.0446052402 0.411962926 -0.697740555 -0.275682867 -0.182407156
+0.0992422625 -0.337220311 -0.000783287862 0.330241829 0.461610079 -0.145270601 0.0501927845 0.0358460695
+0.115602054 0.0398574285 0.289263964 0.229258999 0.337806642 -0.294749379 -0.0305386912 0.117291816
+0.376174361 0.0185839776 0.0313725881 0.273120761 0.402381122 -0.0295269396 -0.00908300094 0.0532604493
+0.183735639 -0.0274933614 0.00874388684 0.080044955 -0.0207363497 -1.05664265 -0.619085789 -0.522628725
+-0.202535108 -0.554151833 -0.124093257 -0.15151526 0.068833597 -0.397225618 -0.0873249769 -0.101806425
+-0.0210070033 0.0388876274 0.198527545 0.0884958357 0.20399043 -0.322415978 -0.219879717 -0.0274885818
+0.209077924 -0.0948213562 -0.0312836841 0.0764888376 0.177015051 -0.00819128938 0.143317759 0.124287382
+0.166160315 0.156068414 0.19197315 0.117130168 0.126412064 -0.281164646 -0.24650304 -0.032352291 -0.119957469
+-0.0619269945 -0.0152124912 0.376095891 0.200487971 0.021303378 0.0196442995 0.099799782 -0.0540405773
+0.213819638 0.249114677 0.218087032 0.11653702 0.0683188513 -0.0259849504 0.162098974 0.126110271 0.127767533
+-0.0655733049 0.305442631 0.0526803359 0.16571334 -0.000754867506 0.0538297296 -0.142471775 0.0238142516
+-0.155155286 -0.027063204 -0.293047726 -0.957540452 -0.458969444 -0.597487211 -0.0934038758 -0.642516494
+-0.155097872 -0.278411299 0.0911799297 -0.299540907 -0.0177594777 -0.195663944 0.056021411 -0.170500219
+0.320825666 -0.142805055 0.196399838 -0.388902873 0.0496299677 -0.0612889268 0.351339132 -0.208728909
+0.00808358938 -0.0644266903 0.230441958 0.0954995602 0.255125076 0.116558917 0.238128841 0.0209389385
+0.18422094 -0.0587169006 0.100640692 -0.388331264 -0.0749358907 -0.124331415 0.0930102021 -0.139203951
+0.0785113648 0.17233409 0.172899112 0.00220905431 0.171823025 0.0834612995 0.032904245 0.0766748637
+0.231180385 0.0297322385 0.120270081 0.0425349548 0.175756216 0.203461856 0.273949921 -0.00288540404
+-0.00922770333 0.173940226 0.163800985 0.171880797 0.114538647 0.0565255806 0.099529162 -0.0131142577
+-0.0592937097 -0.17746307 -0.381008416 -0.683648229 -0.315307468 -0.452931464 -0.200810254 -0.337982595
+-0.143292636 -0.275140762 -0.100573227 -0.0797749981 0.0933381915 -0.0965079293 -0.0921386257 0.0614195503
+0.31539017 -0.123363443 -0.0148231536 -0.0910142958 0.10047131 -0.0423750468 0.173192635 0.00473009376
+-0.0249066297 -0.0652351677 -0.0951143876 0.269289464 0.255928129 0.202924028 0.0636552572 0.120183565
+0.0996897519 -0.196891174 -0.340965867 -0.108787544 -0.0567706749 -0.0016558792 -0.0837750956 0.0548298135
+0.0686222687 0.188296765 -0.0587502457 0.256584585 0.228293166 0.123348579 -0.1276775 0.147329539 0.115894623
+-0.0738431364 -0.175868466 0.322910309 0.130631536 0.153121918 -0.0212302394 0.214924246 -0.130767316
+0.0334622525 -0.143012881 0.339697242 0.109918758 0.081227757 -0.241292402 0.0583143011 -0.262685478
+-0.268920302 -0.748720706 -0.932809353 -0.50003624 -0.453181475 -0.108867049 -0.614459932 -0.314608783
+-0.142706528 0.110763296 -0.375634611 0.00573695777 -0.105193667 0.0564753115 -0.140431896 0.218163282
+-0.0146762803 0.0999349728 -0.29965055 -0.0397078283 -0.00490970397 0.347711116 -0.179873973 -0.10628891
+-0.00741495704 0.19029732 0.0903474092 0.112033017 0.188996032 0.287268877 -0.0335123688 0.0269778967
+-0.0889190808 0.0223813411 -0.321836829 -0.12244454 0.0978711993 0.119850345 -0.111347906 -0.115938194
+0.258593142 0.180786982 0.0442551933 0.175888985 0.182267338 0.122807212 0.099115409 0.104930148 0.193016231
+0.0617368929 0.0314867571 0.0601988845 0.261089146 0.254901975 0.0746936649 -0.125685573 0.210294887
+0.168283388 0.144071698 0.0201944504 0.119233906 0.0159131829 -0.0320326611 -0.258478105 -0.04643308
+-0.36161536 -0.649916172 -0.449705333 -0.2199682 -0.176437944 -0.415923089 -0.275694698 -0.122014962
+-0.0630914196 -0.0808416456 0.0316635743 0.105705291 -0.047783751 -0.0296941493 0.0916628838 -0.0192799345
+-0.0983641148 -0.0578900911 0.00234083715 0.101862542 0.185042202 -0.0659320578 -0.193675414 0.0198970716
+-0.133682415 0.328910261 0.166405842 0.32608965 0.0619145744 0.0751739368 -0.0953166261 -0.0711725354
+-0.219756782 -0.150280952 -0.0946049765 0.145018756 -0.118760757 0.0922598839 -0.113415852 0.236399293
+-0.0581175946 0.295227885 0.118530385 0.132543385 -0.0640778914 0.179488763 0.0637566 0.0676938444
+-0.249375165 0.255563468 0.0510756969 0.311654091 -0.0186544936 0.160112306 -0.287686616 0.187561542
+-0.248178974 0.376434654 0.0387356021 0.103461355 -0.22813046 -0.0254055113 -0.404143631 -0.270236343
+-0.717313111 -0.665272772 -0.249088928 -0.395121247 -0.0501821041 -0.502732396 -0.208968252 -0.30791977
+-0.124722168 0.0158071052 0.149347916 0.0104034068 0.0764303133 -0.0519652329 0.149793476 -0.142662406
+-0.0511254109 0.022812672 0.0734915808 0.0575936958 0.273755133 -0.148452193 -0.131954744 -0.111966014
+-0.0270246044 0.314141899 0.24531208 0.139612153 0.218551844 -0.0107768523 -0.134105459 -0.285943121
+-0.22903724 -0.0668588132 0.0204966515 0.0239453241 0.0192302056 -0.0669556335 -0.0423246622 0.106072597
+-0.0720907822 0.324665785 0.260111153 0.177339807 -0.056637302 0.0682891384 -0.0239563212 -0.0245269593
+-0.102193095 0.238439828 0.200343639 0.239587575 0.0673414022 0.0769945756 -0.235092923 -0.00796792097
+-0.239823863 0.405963987 0.0979447365 0.0904467553 -0.125561327 -0.0289540961 -0.339835048 -0.37183404
+-0.618341863 -0.428605974 -0.237035662 -0.264120579 -0.220134705 -0.366900712 -0.237520084 -0.300999463
+-0.346907288 0.196478993 0.156336322 0.0288376547 -0.171655491 0.117759503 0.0259173587 -0.332281053
+-0.469691962 0.138671324 0.041841425 0.17978479 0.046748545 -0.0109910825 -0.22465843 -0.224308103
+-0.395917714 0.583455443 0.172917947 0.184834287 -0.0345993452 0.0429486893 -0.19997558 -0.419911534
+-0.71180737 0.166062474 0.06946861 0.102122769 -0.165473878 0.0783802792 -0.230154529 -0.0866311342
+-0.37581715 0.463545084 0.140879512 0.0761500895 -0.276228964 0.184920743 -0.141626969 -0.292095184
+-0.686045766 0.494287223 0.0896093547 0.216507137 -0.297477037 0.111137085 -0.428091347 -0.0940397233
+-0.667895496 0.554982007 0.0213904511 0.0031060474 -0.438759267 -0.0781630352 -0.642677069 -0.750738025
+-1.20598996 -1.17332709 -0.712621391 -0.242931738 0.315471977 -0.584931195 -0.181535929 -0.200354815
+0.0884855464 -0.31601432 0.310801059 0.0664341599 0.357709467 -0.270293087 0.101926282 -0.0240370296
+0.319108188 0.109274887 0.309899867 0.0426406339 0.43860665 -0.0273842141 -0.000604868459 0.116395339
+0.0994830206 -1.04502082 -0.547480583 -0.541751683 -0.249560207 -0.364969075 -0.0211592931 -0.105608843
+0.0975977033 -0.291930676 -0.0633502603 -0.115449741 -0.0367852375 0.0874429345 0.273290604 0.0828593299
+0.278168738 -0.38950035 -0.107803211 -0.0500944741 0.18504402 -0.0864899531 0.00864366721 0.109454401
+0.191613019 0.0399382375 0.109323859 0.183034286 0.173420981 0.175032243 0.235802308 0.148114458 0.137643635
+-0.302068114 -0.21640265 -0.0779046118 -0.108034164 -0.0408702008 0.0782866329 0.324300259 0.208636552
+0.0175707173 0.150362283 0.023594575 0.0242251512 0.297673613 0.247356534 0.150096297 0.0779413506
+0.0798629373 0.028618522 0.067054294 0.0512376763 0.205715448 0.069104284 0.26936394 0.0676574409 0.175338253
+0.0288033802 0.0894863456 -0.227956817 0.111922778 0.0190319568 -0.0312816761 -0.326856047 -0.643645346
+-0.392241776 -0.367131203 -0.293345302 -0.27756846 -0.146407932 -0.210087284 -0.0944745019 -0.0489088818
+0.0831197053 -0.133388877 -0.0602639392 0.132057026 0.231200337 -0.142827868 0.00465269666 -0.0856788456
+0.0256637353 -0.0305751432 0.157858163 0.0417370573 -0.00331923808 -0.00499711791 -0.0410426855 0.318638116
+0.214967772 0.181275576 0.0528083965 0.15884687 0.0376865305 -0.0972573906 -0.187226921 0.0238550808
+-0.0196873713 0.0212545339 -0.204149112 0.0697026923 0.0796576068 0.235285252 -0.134327739 0.318832994
+0.120464347 0.0499596857 -0.231447354 0.241218895 0.156308979 -0.0495318212 -0.203503653 0.325326115
+0.147731483 0.181129694 -0.0344139896 0.227495447 0.0170690827 0.0749071166 -0.276438802 0.403793991
+0.140383124 -0.00933147781 -0.225124672 0.119031049 -0.254424363 -0.270851016 -0.585587382 -0.386961401
+-0.285410643 -0.25552246 -0.341646671 0.135471463 0.178114533 0.00306994095 -0.22157304 0.0573665574
+-0.0149170607 -0.202927813 -0.359296888 0.583249032 0.166128933 0.216728464 -0.172812328 0.0729866326
+-0.232936695 -0.32248643 -0.684174418 0.608328164 -0.197125867 -0.568859398 -1.13098097
+    """,
+    """
+-0.445177823 -0.345368207 0.127250984 0.544838727 -0.347512543 -0.120738477 -0.124370508 0.0103820004
+0.0351132751 0.353749841 0.321694016 0.431743592 -0.0873684362 0.0467410386 -0.0730754808 0.04829311
+0.0107185589 0.266044348 -0.0101521593 0.0440613627 -0.0326605923 -0.125204638 -0.221715927 -0.580085039
+-0.671395421 -0.150604203 -0.247659683 0.278039008 -0.394412518 0.0759868696 0.154714465 0.452730656
+-0.227362797 -0.0177100357 0.0134181483 0.195337459 -0.010824332 0.100350372 0.131970942 0.274267823
+-0.332023233 0.132637888 -0.0376303047 0.308409274 -0.193179011 0.196498096 -0.0321438164 0.294394135
+-0.0129794963 0.217485681 0.00736135989 0.128185883 -0.12754719 0.124350555 -0.216699734 -0.126867592
+-0.353511006 -0.0583959073 0.169345111 0.350365818 -0.13292101 -0.081272848 0.247329965 0.329718947
+-0.0396456942 -0.0662332177 0.156876668 0.0410811082 -0.0904640183 -0.195169687 0.0707466006 -0.125033647
+-0.216874912 0.0908560827 0.0803642869 0.269139171 -0.187972486 -0.0467588715 -0.0544476584 -0.0433145948
+0.0253911205 -0.0402429514 0.00620648405 -0.19841285 -0.299851 -0.554249406 -0.471793145 -0.621784568
+-0.702784181 -0.294099957 -0.198339537 0.134406775 -0.286553562 0.0148878284 0.221648768 0.417547345
+-0.193689466 -0.0295157079 0.0438370369 0.0701431185 0.0181903094 -0.00595070841 0.152272642 0.168844789
+-0.175439447 0.0320137627 0.0585639663 0.196348369 -0.0993305296 0.0708223879 0.0872372687 0.117301568
+0.102443643 0.0419308022 0.0972336382 -0.0684148595 0.00998666976 -0.0921107158 -0.0547990762 -0.329600662
+-0.304305881 -0.15363273 0.246168256 0.246719047 -0.193616956 -0.110400677 0.330070406 0.280107349
+-0.00448628142 -0.12625818 0.200758681 0.000796533423 -0.122265868 -0.285459399 0.153765678 -0.146873772
+0.000902207103 -0.0344796479 0.24257195 0.0974250212 -0.0993074104 -0.299370855 0.0564231537 -0.207620412
+0.103136927 -0.172117412 0.109037749 -0.392680258 -0.177366152 -0.563396215 -0.238773867 -0.876613081
+-0.445635051 -0.228578612 0.0411822014 0.233775511 -0.158598244 -0.00298153376 -0.000509701029 0.0549438223
+0.0934889168 0.129511416 0.102334879 0.0813621953 0.195035979 0.167580962 0.0279165935 -0.1083076 0.0535188131
+-0.0520501323 -0.167458758 -0.36330384 0.28454408 -0.00787492655 -0.558409095 -0.795011282 -0.647676885
+-0.232976779 -0.188371435 0.220792428 -0.374640346 0.0029959511 0.193155512 0.520205081 -0.307140142
+-0.00762947835 -0.0681216642 0.0967442989 -0.0428759009 0.18996352 0.23180899 0.411160678 -0.263182878
+0.0408901311 -0.0176108405 0.319177985 -0.103487834 0.20226568 0.0596027523 0.271724373 0.00777751068
+0.0981887802 -0.0439886115 0.0635747537 -0.0623550415 0.0314045139 -0.126995966 -0.0493204519 -0.276691467
+-0.155573919 0.166459441 0.322791696 -0.164728403 -0.0899044722 0.365151316 0.317346305 -0.154131442
+-0.163312882 0.121614002 0.00845787209 -0.00949419942 -0.108349293 0.1342161 -0.0296616443 0.0035528061
+0.0919196755 0.152584031 0.203526944 -0.124102585 -0.211125672 -0.00827490538 -0.0963206887 -0.0935898796
+-0.0862950906 -0.0601402074 -0.165566549 -0.261677653 -0.340598971 -0.240450799 -0.501902759 -0.506551445
+-0.217963606 0.0221324414 0.346698642 -0.355070144 -0.0418583937 0.0841636658 0.350813329 -0.289649099
+-0.0300700516 0.0489673056 0.202387378 -0.0728065521 0.0340973511 0.194009006 0.342665315 -0.115224056
+0.0741372332 0.10220059 0.412795991 -0.272358656 0.0281860288 -0.118643492 0.136885777 -0.0254059061
+0.151940703 -0.0116752293 0.083006449 -0.105166778 -0.0353788957 -0.19304058 -0.122395746 -0.225848213
+-0.0730370656 0.424670279 0.36396119 -0.294216126 -0.19498834 0.277958184 0.165381044 -0.139912948
+-0.108256161 0.188970163 0.0652090684 -0.117533483 -0.284645796 0.192840591 -0.0983654931 0.0784208551
+0.119403712 0.309881121 0.29183495 -0.25320828 -0.381695777 -0.144128054 -0.190481603 -0.0974887013
+-0.123333886 -0.0552712493 -0.26820609 -0.354171634 -0.549153626 -0.476817369 -0.716133416 -0.649712622
+-0.22513628 -0.0875412449 0.13990657 -0.289905906 0.00322933821 0.238446936 0.436968982 -0.275486439
+-0.0762468204 0.0378578566 0.0360293053 0.0420352705 0.168704346 0.264637053 0.240341678 -0.168212131
+0.000587273797 0.0931365862 0.177725345 0.00925314613 0.0568735488 0.149070576 0.163409278 0.0226469394
+-0.0239233375 -0.00575845083 -0.0424841084 -0.014819799 -0.00857042708 -0.0238274112 -0.250515968 -0.264610469
+-0.258304715 0.231364876 0.273577631 -0.141978472 -0.173985064 0.364128441 0.245600134 -0.0542775318
+-0.133525565 0.16710791 -0.0410170108 0.0739410818 -0.157251313 0.211484715 -0.15030998 0.0505320504
+-0.140719667 0.357565701 0.0865020007 -0.0797582716 -0.309261262 0.0764698163 -0.237988606 -0.0205338821
+-0.354154855 0.0146290436 -0.418447077 -0.232378826 -0.595100105 -0.273667395 -0.706833482 -0.444416106
+-0.241059884 0.126993015 0.261621654 -0.39245379 -0.134300202 0.117747359 0.275112718 -0.241804555
+-0.0495580398 0.123108007 0.113208011 -0.0635326877 0.0539314076 0.241271451 0.24751097 0.029056048
+0.0450980142 0.262583822 0.237304166 -0.217955858 -0.159316465 0.0993591249 -0.0297867153 0.118445277
+0.104962617 0.0833501145 -0.0633855611 -0.0441787317 -0.173473001 -0.0834908858 -0.312749267 -0.0992804095
+-0.109761164 0.399380624 0.360499024 -0.241970643 -0.371740878 0.274599642 0.188519105 -0.051253885
+-0.149827123 0.243224859 0.0117787998 -0.117024258 -0.297991782 0.226299912 -0.178664565 0.187803328
+-0.0795092136 0.443242669 0.156719416 -0.194840163 -0.50644356 0.0308955703 -0.268731177 0.0987403318
+-0.276982129 0.0987650156 -0.383033186 -0.1812457 -0.563456714 -0.205130801 -0.808112144 -0.590732515
+-0.110466644 -0.325545281 0.177699521 -0.171228901 0.109011114 0.110792898 0.379126161 -0.211024061
+-0.0798759013 -0.167287409 0.0326630659 0.0732957348 0.247265905 0.162608936 0.21571663 -0.196372211
+0.127856135 -0.0265881736 0.315190226 -0.0594432652 0.216927394 -0.0699626058 0.222211212 -0.0358220525
+0.110722408 -0.12555179 0.00739647355 -0.000977193122 0.172280863 -0.182124168 -0.103578582 -0.0998797119
+0.0454475582 0.0448529311 0.213481396 0.0109583614 0.0357321091 0.154001191 0.16086562 0.0706508309
+-0.054709021 -0.0370839462 -0.206270009 0.117137417 0.0592675209 -0.00974113308 -0.204628408 0.0391442738
+0.0601750165 0.00406101905 0.0709897727 -0.127145365 -0.0796744078 -0.17718339 -0.197604343 0.0245564524
+-0.0397449024 -0.289530456 -0.387316048 -0.172374174 -0.309840441 -0.51158911 -0.763395786 -0.358622342
+-0.100287057 -0.058942046 0.242880121 -0.307922274 0.00430760207 -0.0359594673 0.246275082 -0.189441964
+0.0154126752 -0.0914987549 0.121544145 0.0663289204 0.148114502 0.0934600681 0.159946412 -0.0495833419
+0.171239793 0.0976849422 0.32882911 -0.199214146 0.109050736 -0.12141642 0.11628931 0.0329594836 0.233347848
+-0.138567731 0.0745423064 -0.0763156638 0.0159192421 -0.200472325 -0.212219864 0.0304515604 0.0946730301
+0.183719426 0.238450021 -0.143080071 -0.0688912272 0.0463003591 0.0413719192 0.058503475 0.104766905
+-0.00451389886 -0.0834841505 0.00665637339 -0.103410885 -0.0586928539 -0.364053249 0.148482084 0.225168288
+0.075647071 0.136629447 -0.228967935 -0.183419198 -0.302990824 -0.35740912 0.128362954 -0.0120806908
+-0.22689794 -0.186731339 -0.220921367 -0.40286988 -0.572721362 -0.745977163 -0.519797981 -0.278304428
+-0.149754629 0.0837110654 -0.12723653 0.0500155464 0.197194666 0.249801204 -0.203666642 -0.0332766175
+-0.0773039535 -0.0669490844 0.138755813 0.178098008 0.207590878 0.163917035 -0.0992062315 0.0336631984
+0.0854407102 0.0946481451 0.0058330996 0.0702103451 0.0480227992 0.1010333 0.0761902705 0.0833000243
+-0.0636027455 -0.154163316 0.110032506 -0.0408316664 -0.138324797 -0.281101942 -0.0506556667 -0.0137858372
+0.158499435 0.0974754915 0.0268422496 -0.0372462757 0.222820699 0.0769557655 0.0695336908 -0.0719935745
+0.0210791063 -0.227794439 0.138912782 -0.020755237 0.0721139535 -0.258108556 0.230572522 -0.0120338602
+0.163616776 -0.0711645037 0.036889717 -0.156923622 -0.0639459193 -0.384206414 0.174209982 -0.15295136
+-0.135995507 -0.501964629 -0.0606225058 -0.381508917 -0.442378819 -0.91919893 -0.357147217 -0.178004757
+0.0677467808 0.272139043 -0.228785202 -0.121098638 0.100361392 0.218827128 -0.163716391 -0.0103940805
+0.0319553837 0.0423059091 0.0914739743 0.119155481 0.181436822 0.0836999044 0.0381433628 0.139427632
+0.248973474 0.217755407 -0.0794223621 -0.0868256912 -0.0126188938 -0.0412379131 0.162166312 0.123778239
+0.112227321 -0.0974637717 0.0589616857 -0.0773373842 -0.149015188 -0.354848683 0.0534068719 0.0207930878
+0.261323571 0.247186601 -0.0951920897 -0.160874307 0.194941595 0.0737144276 0.203365073 0.0083083231
+0.0523831658 -0.105099179 0.128592968 -0.160327181 -0.0370666385 -0.332554549 0.371045053 0.169818699
+0.300426841 0.0569703169 -0.0134579791 -0.339382261 -0.144457847 -0.551835954 0.252245545 -0.052913595
+-0.0048978827 -0.499890119 -0.0865333751 -0.510879695 -0.505404234 -0.900297403 -0.452734292 -0.248543769
+-0.186773881 0.10221076 -0.103721976 0.0729132518 0.223340288 0.36085251 -0.228498101 -0.0952883661
+-0.0501136929 -0.0200371575 0.0718668625 0.21734339 0.22320886 0.217453435 -0.236193016 0.00574519765
+0.022236418 0.219646707 -0.0580694713 0.153740942 0.0992004573 0.284849763 -0.0636576638 0.0546239689
+-0.0702971742 -0.029480584 -0.0607580543 0.0511888526 -0.0732594579 -0.142859548 -0.113411434 -0.181312308
+0.228222087 0.178695396 -0.0662949905 -0.108203575 0.292451769 0.237333328 -0.0238494258 -0.1653101
+0.0958774686 -0.139359012 0.120814525 -0.15226087 0.150016218 -0.132063583 -0.0179847963 -0.0845035091
+0.222106382 0.0992850512 -0.093511112 -0.249268889 0.0817488879 -0.201122522 -0.105157204 -0.189896539
+-0.0673404858 -0.230390921 -0.243746221 -0.455183089 -0.276737213 -0.662666261 -0.370380729 -0.18249163
+0.015871644 0.244169071 -0.265392035 -0.144596577 0.081473209 0.261003226 -0.198694751 -0.0200603306
+0.0308449436 -0.0053885933 0.130327478 0.156143412 0.230000868 0.147897691 -0.107637323 0.0955790356
+0.147039592 0.325969309 -0.280054539 -0.0675484911 -0.0267137643 0.111835472 0.0298479237 0.0722595379
+0.00458538486 0.0821053386 -0.0745969787 -0.0971408859 -0.114036404 -0.214244157 -0.0787052363 0.0476715043
+0.349020839 0.27973792 -0.0987189114 -0.295898199 0.245379716 0.154416189 0.018838048 -0.16551502 0.102119975
+-0.0439374894 -0.0628723726 -0.247977525 0.163535625 -0.153176799 0.1186627 0.0564840809 0.332356453
+0.21288316 -0.210957974 -0.409946978 -0.0555927753 -0.236860156 -0.071359545 -0.151070103 -0.109379143
+-0.295246303 -0.379186869 -0.701066792 -0.438527644 -0.726261318 -0.458161771 -0.317307085 -0.014869649
+-0.0591287017 -0.037333589 0.0186555851 0.321962357 0.293515563 -0.117651507 -0.175852507 0.0114653483
+-0.0632259175 0.199182183 0.16871877 0.344161719 0.190199614 -0.189157441 0.00719154486 0.100832686
+0.176292658 0.0596048646 0.150909841 0.179908469 0.192666247 -0.00667199958 0.0225290544 -0.00505384849
+-0.141354322 -0.000718832074 -0.0112171285 -0.0469873883 -0.260731548 0.0176522024 -0.250291109 0.299345613
+0.0271079913 0.0719052851 -0.252010465 0.357022583 0.0732481182 0.11473991 -0.26192981 0.10045132 -0.257799864
+0.152414113 -0.235859662 0.327328205 -0.254057854 0.0559327677 -0.110591881 0.201639086 -0.00556146912
+-0.0307518374 -0.356459856 0.103801034 -0.248063311 -0.0544099733 -0.303529173 -0.108108401 -0.561542094
+-0.175019294 -0.503010869 -0.344770312 -0.677600563 -0.252696753 -0.144132853 0.0943088755 0.079428643
+-0.0424632281 -0.184798837 0.266678274 0.148658663 -0.015881978 -0.132300258 0.105265312 -0.0308162812
+0.228334308 0.0282495134 0.272551745 0.0185487252 0.000864131551 0.103003174 0.257689208 0.247547492
+-0.0950607583 -0.0764201432 0.0469238311 0.0254608653 0.0847187489 0.024793338 0.123003289 -0.0679645613
+0.00437253434 -0.103665784 -0.00112359144 -0.28718102 0.124330118 -0.220433637 0.427075714 0.129790604
+0.0488860756 -0.372797042 0.342142254 0.136730522 0.0758721232 -0.261254877 0.249247953 -0.184854299
+0.194022745 -0.337541848 0.139860317 -0.24761498 0.199323058 -0.0628193468 0.366770953 0.195526004
+-0.166038245 -0.483350813 0.116683558 -0.366964698 0.0633561313 -0.225444347 0.111232735 -0.392953604
+-0.15573141 -0.593939543 -0.39244628 -0.793109298 -0.411503613 -0.167377844 -0.18664676 0.0555186346
+-0.119996324 0.138748214 0.153808758 0.340849429 -0.118965715 -0.0273733549 -0.169133499 -0.11469499
+0.193672851 0.235159978 0.178395808 0.122557372 -0.113540187 0.0982115194 0.00474586617 0.193047434
+0.0417007357 0.255288452 0.0541027896 0.193796739 0.0244313218 0.0838640258 -0.0684572309 -0.132281363
+0.0767770261 0.0521127023 -0.128980681 -0.254384249 -0.0730605349 -0.0592732877 0.0830263495 0.0308641233
+0.122407369 0.000953738461 0.158967257 0.117150992 0.124858707 -0.0456610359 -0.108493231 -0.327378035
+0.247567862 -0.0159938242 0.00318594649 -0.30175516 0.134990707 0.0420009829 0.0896909609 -0.0479559079
+0.00129968498 -0.147736117 -0.110747457 -0.302513272 0.0762136355 -0.153086811 -0.30664894 -0.553599894
+-0.130294889 -0.402595431 -0.52409786 -0.738847494 -0.316520303 -0.113241836 -0.0268045496 0.171687201
+-0.128445938 -0.0140425609 -0.00552610168 0.192277804 -0.037591897 0.0554588251 -0.0549500547 -0.0227005985
+0.189499125 0.175425857 0.117503487 0.187577352 0.0320591033 0.145613849 0.174631432 0.300738454 -0.0753813237
+0.0151982345 -0.0864166915 0.0750626326 0.0988297239 0.192507118 -0.00111468404 -0.00256320788 -0.0172765516
+0.0485278219 -0.195046395 -0.291097313 0.142100722 0.0769914687 0.215477854 0.181086689 -0.00754800253
+-0.0801806673 0.0993962884 -0.0422355942 0.180079281 0.013325463 0.0330303907 -0.190567464 0.197176844
+-0.14344725 -0.0623119101 -0.387894422 0.253148258 0.10298264 0.231442124 0.0270631965 -0.124087222
+-0.324434191 -0.209142908 -0.451073289 0.157110527 -0.125278488 -0.114846945 -0.409816682 -0.105833478
+-0.42385608 -0.555074394 -0.916500926 -0.258714557 -0.289435357 -0.0334743038 -0.074316971 -0.0090540899
+-0.00222954922 0.231804729 0.259273976 -0.0199542902 -0.135611221 0.0486063063 -0.25434342 0.336930096
+0.173152193 0.291946471 0.0545713492 -0.0801304728 0.015856171 0.0920055211 0.159711897 0.0488195457
+0.0497732274 0.109264269 0.21561949 0.0271349475 0.0114371479 -0.0956694782 -0.212267816 0.0930178612
+0.0409610979 -0.116149858 -0.221286669 0.135552049 -0.157307759 0.225571349 -0.0806016177 0.262767375
+-0.0411544815 0.213901609 0.0174400806 0.263944685 -0.123619378 0.0338386782 -0.431123614 0.309559166
+-0.0303388257 0.109717116 -0.386284888 0.185135469 -0.0389549807 0.0753471702 -0.137043595 0.09130615
+-0.168707848 0.0191970952 -0.36754173 0.220964953 -0.176993385 -0.169111535 -0.564583659 0.0338581912
+-0.347386599 -0.442702919 -0.965729415 -0.14184083 -0.224867895 0.17566888 0.0743776262 -0.0302481223
+-0.0732878149 0.121340461 0.0537158251 0.171384156 -0.0842799172 0.118501268 -0.121085607 0.302816749
+0.179804906 0.165748313 0.0241357572 0.0320156515 0.102527343 0.221977681 0.219107956 0.0827202126
+0.00875272043 0.0681787729 0.0570840836 0.172562748 0.0818310231 0.0560679622 -0.145323992 0.110599652
+-0.0284722671 -0.134551153 -0.363472402 0.224109218 0.0363464095 0.360337049 0.0531865247 0.147632346
+-0.159898058 0.243045032 -0.149946466 0.416412324 -0.0387051813 0.0742154717 -0.318894684 0.325207919
+-0.167747542 0.0640331432 -0.414007217 0.294258595 0.127591759 0.333559304 0.0490737483 -0.0627798364
+-0.28058368 -0.107029326 -0.554453135 0.271972567 -0.0640801638 -0.0094788922 -0.567237496 -0.0512404293
+-0.467458099 -0.490192473 -0.968652546 -0.392839313 -0.137780413 0.178453341 0.263127208 -0.114362098
+0.00351878209 -0.100757025 -0.00360425329 0.149726361 0.207825646 0.134626746 0.171650559 0.0323692448
+0.163535655 -0.105692796 -0.108985253 -0.0765739903 0.00609983271 -0.207748666 -0.18893224 0.0317753032
+-0.228013158 -0.494720995 -0.631851077 -0.230052114 -0.00161181064 0.0603852049 0.157917634 -0.18313399
+-0.00930722617 0.0426243842 0.270596892 -0.013355745 0.0711951032 0.0349557586 0.0592155531 0.148161307
+0.110145018 0.0317791067 0.148985237 0.00334901782 0.235725701 0.128995657 0.325891882 -0.199403912
+0.0295126587 -0.144556001 0.029371433 0.0911538526 0.161108732 -0.047260128 0.0308237989 -0.0738566592
+-0.0303997044 -0.320465267 -0.189157501 0.0314969569 0.00509684626 0.250787675 0.208036348 0.0313483849
+-0.141394958 0.188333154 0.02680883 0.0920077711 -0.03761838 0.0321583636 -0.141727343 0.0375966877
+-0.193602413 0.0362900831 -0.348039389 0.214771912 0.0813833401 0.200894326 0.0886059105 -0.152738854
+-0.37143153 -0.161251605 -0.32128492 0.00373707456 -0.150996402 -0.169835031 -0.368357211 -0.267607868
+-0.574049294 -0.503986061 -0.664800406 -0.131323084 -0.0468162932 0.177876726 0.162926391 -0.0772437751
+-0.13925685 0.199361637 0.146146581 0.0790092722 -0.101286277 0.146292776 0.0501527674 0.232790753 0.113024674
+0.169284999 -0.040499799 0.139454499 0.211357027 0.224992126 0.269002169 -0.0888783634 -0.0321958847
+0.0853944346 -0.0417875685 0.13158749 0.108972438 0.0649335682 -0.00605331408 0.0318152159 -0.0349501558
+-0.135691673 -0.413604587 0.135910839 -0.0236195438 0.378385544 0.148091197 0.120386973 -0.265324295
+0.26077193 -0.0919531435 0.254842252 -0.101607956 0.219036207 -0.193176955 0.258573711 -0.272371709
+0.0724621043 -0.354586244 0.297674835 -0.0224740542 0.296954006 0.115507834 -0.140381202 -0.384994358
+-0.00794968102 -0.388033152 0.107769243 -0.23526758 -0.0572519787 -0.425573111 -0.140035987 -0.6765064
+-0.382208169 -0.888528585 0.236038566 -0.129025996 0.0733537972 0.0925961509 0.313622355 0.145354107
+0.0436643511 -0.117874913 0.359755218 0.0950990841 0.10766425 -0.126578808 0.277671367 0.278629959
+-0.0148408003 -0.0222143885 0.0383594297 -0.0144961253 -0.305309236 -0.43895486 0.317666203 -0.175501898
+-0.4758026 -0.825249791
+    """,
+    """
+-0.0449466594 0.407847792 0.8906672 1.37542975 -0.468377292 -0.113254003 0.248540714 0.458193779 -0.0309664328
+0.284474164 0.59547919 0.844542563 -0.80150336 -0.62728554 -0.370888531 -0.20298703 -0.316178292 -0.0756511092
+0.0671696514 0.0973806232 -1.30448616 -1.02342749 -0.789592624 -0.569684267 0.0996161625 0.0658186227
+0.694791079 0.630064011 0.710813105 0.653530717 1.2338407 0.95292598 -0.156472042 -0.587667286 0.686786056
+-0.0335953943 0.319465041 -0.15400371 1.06784427 0.615459323 -0.177863732 -0.364162982 0.205377907
+0.0364206657 0.497850388 0.122746684 0.761689961 0.508718848 -0.398276865 -1.15674841 0.0622890331
+-0.757249355 0.202116832 -0.596148551 0.610616088 -0.301476687 -0.150597423 -0.0662561953 0.345147818
+0.276898026 0.187147319 0.166068062 0.643650651 0.544782877 -0.400822043 -0.929462731 0.109697431 -0.37138325
+-0.160899535 -0.60577035 0.373168319 -0.203292713 -0.507502019 -0.549416721 -0.22594361 -0.362099558
+-0.0808033869 -0.28123641 0.0723355934 -0.141488865 -0.870474696 -1.57655907 -0.495339662 -1.23834932
+-0.507705212 -1.2668575 -0.186084613 -0.982942998 0.398798227 0.382072151 0.37412262 0.255252659 1.02113688
+0.869463205 0.88278687 0.723652184 0.178228155 -0.353678882 0.323897123 -0.277332395 0.789440989 0.197290063
+0.752233565 0.177237794 0.0725727826 0.0289051104 -0.200962961 -0.450222403 0.889476717 0.635562718
+0.403656512 0.230197668 -0.0522608869 -0.787615418 -0.38868174 -1.25106978 0.573915064 -0.102377623
+0.134146497 -0.658696115 0.0842166245 0.224435732 -0.0481426641 -0.0391104929 0.560385525 0.509945989
+0.402622759 0.199529439 -0.10577929 -0.59391892 -0.185717002 -0.781281114 0.254139692 -0.28831315 0.116698831
+-0.529694676 -0.164363265 -0.154809877 -0.766071081 -0.845719934 0.32649982 0.217494428 -0.400778353
+-0.546574652 -0.535704732 -1.10587323 -1.05030942 -1.72470605 -0.0180047173 -0.686321378 -0.743659973
+-1.47813344 0.600509822 0.658298135 0.607367873 0.325875223 0.486350685 -0.027678743 0.612605691 -0.0846136883
+0.397238046 -0.0663409606 0.382861912 -0.257710278 0.158542797 -0.369224429 -0.135895327 -0.793349802
+0.265400022 -0.425785929 -0.242457792 -0.943052232 -0.0677585229 -0.643752277 -1.18232918 -2.06350374
+-0.00534583163 0.378958702 0.495026767 0.967233956 0.443539917 0.795274138 0.95128113 1.2767117 -0.449713349
+-0.0861045495 0.312524736 0.538080633 -0.0947027355 0.203449592 0.531555891 0.817824185 -0.417319149
+-0.0438336618 -0.0998144746 0.295705855 0.186604008 0.521311104 0.519063413 0.754261136 -0.781954706
+-0.52475965 -0.306704581 -0.112886801 -0.373687625 -0.237985194 0.0243730117 0.0213377401 -0.400972784
+0.201811403 0.123456739 0.636450052 -0.0525335595 0.430483639 0.357191414 0.700210571 -0.874824166
+-0.334566265 -0.240709737 0.13938573 -0.699148893 -0.244201601 -0.0997163728 0.114884436 -0.784557343
+-0.335830003 -0.486140966 -0.0680600405 -0.342479855 -0.0733115077 -0.179562837 0.0689546019 -1.30282152
+-0.980174184 -0.966715872 -0.672991991 -1.09002221 -0.840982497 -0.818555832 -0.585593522 0.152095288
+0.0959812999 0.843829513 0.561561644 0.713433385 0.456588835 1.26111448 0.980661452 -0.0597257689 -0.560350657
+0.783844709 0.16932261 0.240350097 -0.351346642 1.06241679 0.361799806 -0.101612292 -0.395663023 0.388750494
+0.028639935 0.468650281 0.0257042125 0.840207696 0.494148821 -0.337229043 -1.11745107 0.23917827 -0.631973743
+0.0910115391 -0.804412067 0.589757442 -0.352835625 -0.107936531 -0.115412802 0.481638223 0.305424333
+0.213297278 0.0669195354 0.684871674 0.437779456 -0.412873149 -0.888606012 0.243947774 -0.277391821
+-0.183680654 -0.710778952 0.368876874 -0.265804559 -0.41600734 -0.657812119 -0.0878489241 -0.426118463
+-0.0753544271 -0.401495725 0.187057748 -0.233389169 -0.850960374 -1.56815624 -0.342261195 -1.1475662
+-0.548323989 -1.3324008 -0.143647432 -0.972166419 0.178021207 0.62346673 0.186906785 0.650392056 0.732712567
+1.15038955 0.754526258 0.807188451 -0.15247272 0.246358931 -0.0323977135 0.203667402 0.190765426 0.540654898
+0.29563719 0.545925915 -0.0494965538 0.316121042 -0.553443611 -0.0866015851 0.660052478 0.889628351
+0.033993911 0.392254829 -0.386826724 -0.0955190361 -0.819534838 -0.49267751 0.0694691762 0.299445122
+-0.445667058 -0.302678287 -0.18776083 0.41636011 -0.265981764 0.211635694 0.265170306 0.727697909 0.0908744857
+0.451167643 -0.509269416 -0.0500671938 -0.593179226 -0.146167085 -0.277576417 0.0686787069 -0.407585919
+-0.145342365 -0.399195015 0.209042147 -1.05131114 -0.583185732 0.0490710251 0.560720503 -0.658249557
+-0.319886446 -0.861391842 -0.495803624 -1.45488882 -1.14201558 -0.54523617 -0.237348229 -1.29907119
+-0.951741278 0.468324482 0.282480687 0.512016833 0.244016409 1.05185032 0.703500748 1.01936471 0.616466999
+0.377848446 -0.326030403 0.452276826 -0.291802049 0.666762531 0.0370626897 0.749247789 -0.00416369736
+0.241735414 0.0553165376 -0.168653995 -0.403365761 0.955000341 0.479428947 0.473158002 0.132308632
+-0.0368112363 -0.692985594 -0.249066964 -1.08582616 0.599517286 -0.171816275 0.185311735 -0.765710711
+0.217537194 0.123957984 0.104197621 -0.067987591 0.531896174 0.358747631 0.397566408 0.119893685 -0.0893733203
+-0.547719359 -0.10604357 -0.723544896 0.225911662 -0.351696134 0.147756144 -0.651279151 -0.0139470911
+-0.287095577 -0.670150459 -0.915159523 0.384174973 0.101154402 -0.350067556 -0.718212545 -0.429560065
+-1.12138426 -0.99872458 -1.67174292 -0.0467897728 -0.814768195 -0.651621103 -1.48176551 0.169261098
+0.782611012 0.831049621 1.32336736 0.0667159408 0.520807445 0.550886154 0.877476037 -0.223970592 0.315184832
+0.514478326 0.899831057 -0.451393932 -0.0694971532 0.113963492 0.486587316 -0.0928992555 0.292404294
+0.32673496 0.694633186 -0.159208074 0.148099691 0.192838699 0.447268724 -0.450808197 -0.137041941 -0.025107963
+0.261503875 -0.73442167 -0.42046541 -0.28503862 -0.169400886 0.0408020094 0.737539887 0.679990768 1.19356966
+-0.764777005 -0.278643996 -0.170855612 0.336328566 -0.324137121 0.271259546 0.428355873 0.854461312
+-1.49206889 -0.948815048 -0.76079607 -0.332075417 -0.304764837 0.257085383 0.140008062 0.558003843 -1.06393218
+-0.710326672 -0.704750836 -0.361112118 -0.736258149 -0.3223598 -0.247162625 0.00212851609 -1.88564277
+-1.49435127 -1.36721754 -1.1099776 0.469040662 0.297570318 1.22167063 0.988832831 0.359452575 0.0979096442
+0.882404566 0.517531276 0.248725444 -0.244376078 1.0112555 0.475292981 0.0435191244 -0.508098483 0.689541161
+0.0831545368 0.247176617 -0.0867661089 0.712376237 0.342848748 0.207653373 -0.194083676 0.489124507
+0.109837145 -0.0854983777 -0.736973703 0.48926881 -0.319973052 -0.309511632 -0.953490973 0.206079826
+-0.697595894 0.330718338 0.383329719 1.11980772 0.907220662 -0.473374188 -0.660138428 0.180299431
+-0.0522251129 0.152151123 -0.182880953 0.876067281 0.319064349 -0.95096153 -1.49810755 -0.269383818
+-0.85426271 0.131760523 -0.143954843 0.518730998 0.256316394 -0.669961572 -1.13221693 -0.310625434
+-0.764682174 -0.315036297 -0.936865568 0.263558567 -0.481555581 -1.23033583 -2.14884353 -0.77686727 -1.7338779
+0.497054577 1.00331283 0.546473503 0.901280463 0.321162492 0.8235026 0.260485023 0.579796374 0.175132826
+0.617772579 0.263025075 0.556816816 -0.119556442 0.316791862 -0.115881458 0.15918313 0.321685642 0.779942811
+-0.212779284 0.292524248 0.262092203 0.665923715 -0.428614259 0.0715855435 -0.0959513411 0.302639097
+-0.517741859 -0.144630179 -0.232656658 0.0958653167 -0.822775722 -0.588998079 0.331731379 0.976804316
+0.356808752 0.846913278 -0.471283406 0.0753639638 -0.488370895 -0.0428382121 -0.00828055758 0.595261812
+0.0999757648 0.439385712 -1.01168358 -0.628217876 -1.04973483 -0.721131682 0.166839764 0.69528991 -0.460727006
+0.0195633527 -0.605162919 -0.107909724 -1.23961663 -0.916901112 -0.247840494 0.120234191 -0.895304501
+-0.514608562 -1.33214664 -0.913211882 -1.93017471 -1.62201583 0.748865306 0.619965971 0.811435819 0.580624044
+0.613046288 0.411964893 0.595463514 0.25816077 0.569867909 -0.00540462462 0.717894077 0.0734535009 0.33746469
+-0.251592278 0.365277976 -0.281081259 0.586752713 0.395415723 0.197417557 -0.0681680664 0.595210731
+0.285924554 -0.00393862557 -0.396627009 0.287365049 -0.288825154 -0.0479992554 -0.718333781 0.239777923
+-0.52375567 -0.338869482 -1.05454862 0.655617952 0.637672246 0.742096603 0.478287041 -0.075248085 -0.377467573
+-0.18152073 -0.520518005 0.47926119 -0.00796074141 0.5310148 -0.172754779 -0.540869355 -1.15932524 -0.63597405
+-1.1839782 0.479749829 0.231491208 -0.0356822535 -0.379712701 -0.210038036 -0.601857305 -0.833494604
+-1.2534579 0.141969398 -0.660932183 -0.340232313 -1.0007478 -0.822797477 -1.49828732 -1.29208982 -2.05399132
+0.00488030631 0.347688198 0.51638329 0.79315269 0.493534952 0.82176286 0.910553992 1.18445051 -0.361813337
+-0.0965811461 0.312328637 0.486631304 -0.00448048953 0.200804546 0.492977768 0.715673387 -0.410623372
+-0.112095825 0.0578017421 0.246831 0.250147223 0.459445626 0.589810967 0.658290088 -0.783269167 -0.599800289
+-0.259079367 -0.173599169 -0.329016209 -0.271972179 0.0599024519 0.0659173876 -0.362096339 0.197949231
+0.061894726 0.421125919 -0.00766221015 0.406762421 0.314430773 0.713555992 -0.748521745 -0.389142781
+-0.281836212 0.0701810941 -0.547301471 -0.260776103 -0.122754447 0.154399261 -0.788573682 -0.379544169
+-0.458248466 -0.131552324 -0.335848778 -0.0878852084 -0.134927183 0.141948014 -1.2109251 -1.04891586
+-0.923649967 -0.731945634 -0.999547482 -0.789165497 -0.664460421 -0.631909251 0.231842861 -0.0557561703
+0.859366536 0.457297564 0.766508579 0.395086616 1.34308803 0.853107333 0.0493824109 -0.712540209 0.850245833
+-0.170984313 0.59417522 -0.350979686 1.15281713 0.185343042 -0.0780245662 -0.497346491 0.479304463
+0.0189397801 0.585436523 -0.0202840492 0.960913002 0.351401508 -0.16667062 -1.38438296 0.410765499
+-0.790460706 0.359369278 -0.946888506 0.812855005 -0.507985771 0.00105500303 -0.230683699 0.486881137
+0.118781507 0.30574882 0.00233922456 0.764311969 0.290542454 -0.196751684 -1.07241035 0.326841563 -0.603011847
+0.00784905069 -0.858195066 0.538048804 -0.37901479 -0.342864692 -0.755170286 -0.000432726054 -0.43431741
+0.0186609831 -0.461608827 0.350724995 -0.328537345 -0.604869008 -1.76119816 -0.236171752 -1.43404067
+-0.287979752 -1.45811772 -0.0488503315 -1.15142107 0.207506314 0.675258577 0.133534819 0.510366142 0.786411464
+1.20440602 0.581613958 0.806691766 -0.132461026 0.231163308 -0.0945798606 0.12230134 0.329548955 0.642483711
+0.257339925 0.356484324 0.0523614213 0.336437732 -0.469444335 -0.233432069 0.731069326 0.918535769
+0.0749829635 0.280934542 -0.32801646 -0.144532293 -0.758547068 -0.629288256 0.141699955 0.382403016
+-0.374295801 -0.300223947 -0.0569722131 0.449188828 -0.333085477 0.0613975003 0.34110409 0.788803279
+0.0206555892 0.428038239 -0.425552875 -0.0212095622 -0.593717933 -0.278822601 -0.140414625 0.20313178
+-0.430606216 -0.23394753 -0.235037968 0.0805310234 -1.00845718 -0.70126754 0.212343976 0.506159961
+-0.564101517 -0.449498057 -0.855396032 -0.482792169 -1.45685768 -1.22067225 -0.392847598 -0.307725757
+-1.19486809 -1.00963652 0.585969687 0.337437719 0.504276216 0.0704341754 1.1516757 0.725291848 1.0718528
+0.446606576 0.517862439 -0.375559866 0.512004673 -0.562053263 0.950073302 0.056688834 0.80526036 -0.25192678
+0.415659845 -0.0425454043 -0.0671889782 -0.530284286 1.02884281 0.506785035 0.525571167 -0.0270659849
+0.237466618 -0.888598621 -0.117683992 -1.40835357 0.833595753 -0.397450536 0.30818665 -1.05581725 0.342104822
+0.0955208316 0.0269811377 -0.311536819 0.729119718 0.466510087 0.369749546 -0.0677337125 0.213710308
+-0.731967509 -0.0858979672 -1.05608475 0.456317753 -0.40206179 0.209763497 -0.883497059 0.0220869686
+-0.293356121 -0.6495983 -1.08148789 0.575209558 0.0649944171 -0.229718596 -0.836095452 -0.0736158416
+-1.2816298 -0.915594459 -2.06779766 0.135635957 -0.897494316 -0.538426459 -1.71457803 0.24775438 0.690745175
+0.757915437 1.15295732 0.133607507 0.523930728 0.540875614 0.842674375 -0.111577138 0.279584646 0.488925874
+0.793618977 -0.329258353 0.0276491363 0.155547425 0.462549388 -0.0780648291 0.269708991 0.364196301 0.58380723
+-0.153775558 0.162843868 0.217484891 0.428911865 -0.472424358 -0.197516158 -0.00162030174 0.208760694
+-0.637287438 -0.402517408 -0.248251975 -0.176089495 0.138559461 0.648320854 0.617619991 1.09720302
+-0.627936184 -0.229561597 -0.170481011 0.196036428 -0.237388998 0.311195105 0.431671679 0.763567209
+-1.29403198 -0.90069598 -0.729584336 -0.54205215 -0.188619137 0.180054754 0.149641126 0.463740528 -0.951607287
+-0.650947928 -0.650329888 -0.458970666 -0.678083718 -0.32816565 -0.177800596 0.00964481756 -1.68527901
+-1.48787081 -1.34515858 -1.31197476 0.585205197 0.280010015 1.13696742 0.812399387 0.498630106 0.0764886811
+0.975812316 0.511166334 0.421995372 -0.45902133 1.10399544 0.173526078 0.251602262 -0.608006716 0.815740347
+-0.149643913 0.311853468 -0.183377936 0.782505035 0.26059711 0.29293263 -0.337888807 0.668918073 0.0709845126
+0.0704388022 -1.03522062 0.626537204 -0.482232153 0.0244697928 -1.14000511 0.368620664 -0.836621046
+0.602959037 0.363884866 1.15593028 0.665057361 -0.329406053 -0.672361732 0.244495094 -0.316655219 0.339332789
+-0.429866493 0.990055203 0.127187088 -0.676194608 -1.53933668 -0.0834694952 -1.22092247 0.257469416
+-0.190471247 0.617490053 0.124390908 -0.575348616 -1.27537107 -0.173319235 -0.856888592 0.0112464828
+-1.19872189 0.387047648 -0.68909514 -1.22104192 -2.21294093 -0.647415519 -1.76507282 0.527123988 1.02405751
+0.439811587 0.764264584 0.504422545 0.826948225 0.191086903 0.473225534 0.241373062 0.650182545 0.174384058
+0.446157485 -0.0154416868 0.326520443 -0.161631852 0.0378178507 0.340862453 0.75268966 -0.14426522 0.164903075
+0.377569795 0.604808211 -0.358325958 -0.0697579905 0.0349289589 0.298607647 -0.467019022 -0.256173074
+-0.19920136 0.0369950756 -0.840641081 -0.640617371 0.446780592 1.06362259 0.22644946 0.727899909 -0.267033428
+0.186462089 -0.559758604 -0.17997475 0.0669803247 0.638271213 -0.0462451912 0.335951596 -0.897697449
+-0.494330257 -1.09208083 -0.867836535 0.0661134049 0.676720262 -0.392437905 -0.0231040344 -0.423221529
+-0.120181955 -1.15155733 -0.966414154 -0.285050571 0.0820536986 -0.918908596 -0.544233799 -1.16856992
+-0.768378258 -1.86577952 -1.57959497 0.933828592 0.58915627 0.768256724 0.363776356 0.812764883 0.453696221
+0.590107203 0.0566854291 0.734996676 -0.0803559124 0.747743189 -0.233870938 0.651892424 -0.238716602
+0.46461606 -0.707398057 0.667958736 0.357646197 0.248306975 -0.200372547 0.723756969 0.204831243 0.111073606
+-0.48787272 0.508561373 -0.509419918 0.107273534 -1.03238618 0.449906707 -0.579195142 -0.188174039 -1.36720145
+0.834810078 0.612763643 0.687134206 0.301955909 0.108596675 -0.304606915 -0.196982965 -0.722291112 0.611016095
+-0.073499307 0.623454869 -0.551874757 -0.298602968 -1.12377632 -0.551383257 -1.42600799 0.623773098
+0.178845674 0.0388128646 -0.565651596 -0.0685436204 -0.695366263 -0.803254902 -1.25445414 0.345457077
+-0.66809243 -0.247450352 -1.50988591 -0.725410104 -1.52227139 -1.17546916 -2.25006795 0.0269393083 0.421577096
+0.810514331 1.06939924 -0.323487759 0.0473711938 0.215691403 0.478882134 -0.0624275841 0.23957701 0.488110632
+0.642802477 -0.767723799 -0.489771008 -0.247982785 -0.126464009 -0.343623459 -0.168310255 0.0550949797
+0.0395442657 -1.1586026 -0.958942652 -0.768562138 -0.700286865 0.27420783 0.0433084033 0.872889161 0.502605259
+0.745824337 0.38613981 1.17591071 0.732677221 0.179962233 -0.632309139 0.847538173 -0.135748804 0.508085132
+-0.31357047 1.0682205 0.184455857 0.0456100963 -0.40986079 0.462621242 -0.0359865502 0.577756345 -0.0608242713
+0.869767606 0.237563372 -0.0914409757 -1.22949803 0.382638365 -0.862221956 0.262490064 -0.88286531 0.750003338
+-0.615695477 0.0325027891 -0.117773883 0.374931335 0.0713495016 0.366751105 0.104612187 0.672473371
+0.286711425 -0.17358543 -0.936258614 0.217075169 -0.641116083 0.139047012 -0.692502022 0.451720834
+-0.440610319 -0.349983275 -0.744169891 -0.0695409402 -0.475209624 0.13303788 -0.374105006 0.282986999
+-0.269338191 -0.607615829 -1.62105036 -0.194406718 -1.37144697 -0.27419731 -1.42165244 -0.0617006943
+-1.24884355 0.697826326 0.487854421 0.418652326 0.0109285219 1.1854924 0.80435437 0.880090296 0.2854819
+0.604739726 -0.266393691 0.431031525 -0.624371648 1.00339019 0.109467655 0.635313869 -0.391530961 0.499556214
+0.171409354 -0.228524089 -0.655982673 1.10536397 0.657501101 0.260436535 -0.215538278 0.424354464 -0.671042621
+-0.310094863 -1.5228864 0.949367523 -0.172598496 0.0401389748 -1.09785604 0.474209607 0.179730222
+-0.0538408458 -0.402321815 0.913336873 0.522068441 0.37824899 -0.202222183 0.339859366 -0.588291347
+-0.193796918 -1.17628825 0.614549637 -0.337039113 0.154290348 -0.936304808 0.258246213 -0.091358833
+-0.906379104 -1.24774146 0.724642038 0.227253705 -0.34295097 -0.987188816 -0.043905016 -1.01483691 -1.15589023
+-2.20184231 0.421441108 -0.751839399 -0.812677979 -1.77301812 1.05256033 0.779660702 0.407640576 -0.159089014
+0.953287244 0.181026086 0.752690732 -0.22441335 0.574073493 -0.295272052 0.15907523 -0.77499634 0.740179896
+-0.25861302 0.0686716214 -1.03176498 0.589697123 -0.632621765 -0.600788236 -1.51357996 0.339742988
+-0.562987804 -1.40440774 -2.59289575
+    """,
+    """
+1.26421547 0.634268105 -0.226558238 -1.10437179 0.874714136 1.43928325 -0.0624086037 0.10505753 0.00251199654
+0.460754544 -1.1108346 -0.893078506 0.459554523 0.688122988 0.860554457 0.993144572 -0.842527509 -0.535308182
+-0.590917885 -0.505687952 -0.123133354 -0.0284059104 -0.0907926187 0.072554566 1.17602468 0.66016376
+0.237257034 -0.525764287 0.552773237 0.185396999 -0.535809338 -0.861062586 0.920645297 1.3084656 -0.512070417
+-0.358244151 0.312455535 0.782006621 -1.08644903 -0.703418314 0.817890048 -0.0812762603 1.14621329 0.110801771
+-0.116957992 -0.641290367 -0.138899252 -0.486898422 0.239911422 0.412346482 0.365674585 0.447458267
+-0.563445568 -0.194637582 -0.479062289 -0.0939647928 0.53107208 0.375956237 -0.485035062 -0.912005603
+0.697772086 1.0069561 -0.432004809 -0.266492069 0.276471555 0.632047594 -1.24835718 -0.911573827 0.694518685
+1.4339726 -0.836486638 -0.0160877947 0.0484505147 -0.373985142 0.143165737 -0.29873535 0.105228938 0.204158843
+0.157740027 0.203203931 -0.376027286 -0.132283986 -0.496002793 -0.149378389 -0.152827606 0.611870944
+-0.213729203 0.489914119 0.994567811 0.381946951 0.387640566 0.0179731883 0.174273476 -0.21377781 -0.479262799
+-0.445176214 0.420860827 0.504311979 0.129401237 0.546826065 -0.291582793 -0.019026788 -0.615109861
+-0.0128019238 0.621608019 0.0656664222 0.822149575 0.39093709 -0.429185301 -0.653844118 -0.27702564
+-0.254512638 -0.0246301424 0.21947135 0.236476347 0.894518018 -0.893387496 -0.439302206 -0.423866898
+0.185154781 0.26520443 -0.00343466317 -0.341960609 -0.403779149 0.443920732 0.524522662 -0.200088769
+0.210061371 -0.237530842 0.0210845303 -0.596895397 -0.0175271519 0.089765802 0.722890675 -0.272860289
+0.683562934 -0.118007839 -0.393878132 -0.00048986089 -0.063871108 -0.0628668368 0.0335163362 0.064617984
+0.397699296 -0.680677414 -0.327620029 -0.371993303 0.196426272 -0.459902227 0.258618385 -0.0615880229
+0.702733636 0.655252934 0.21092248 -0.113411807 0.00444542337 0.150669008 0.294947177 -0.118658312 0.397331506
+-0.272589058 0.164930761 -0.207873136 0.404572427 -0.34367469 -0.00611508079 0.000154488196 0.483536005
+-0.48117435 0.0218392182 0.178452507 0.805725634 -0.848596036 -0.319330931 0.342635423 0.699990749 1.31632411
+0.378458053 0.506803215 -0.699470758 1.02365541 -0.242084786 0.093090035 -1.13547683 0.884856403 1.24021351
+-0.3235825 -0.236846551 0.3127774 0.53593868 -0.900202334 -0.784760952 0.838169456 -0.425997734 1.16089952
+-0.0263910536 0.377524704 -1.0184226 0.495640963 -0.808619916 0.266714215 0.33076632 0.451587468 0.652222395
+-0.503839135 -0.382113427 -0.37324068 -0.246996492 0.912822723 -0.507145524 -0.134948239 -1.63665509
+1.87691867 0.269648731 0.810028613 -0.870545447 0.185514525 0.38541168 -1.08250761 -1.00899827 0.919968486
+1.27530694 -0.347470462 -0.208471686 0.396790743 -1.10917068 0.481802702 -0.937819242 1.13804007 -0.430038363
+1.22725523 -0.411576897 -0.324587375 -0.375573009 -0.301523149 -0.341368139 0.268933803 0.269878954
+0.190490767 0.292115033 0.857289255 0.522447288 -0.191713557 -0.597898304 0.568300962 0.489871651 -0.628850222
+-0.665556073 0.631809831 1.04303074 -0.679403901 -0.432991326 0.362973779 0.937767446 -0.972516477
+-0.555667579 0.411188066 -0.0815397501 0.690566123 0.0710475221 -0.128118917 -0.304410279 -0.114340618
+-0.31451872 0.106921874 0.29054144 0.185741812 0.307161003 -0.396483988 -0.0328671113 -0.429113358
+0.00952686835 0.107174568 0.114457905 -0.984850466 -1.17755234 0.978191197 1.28785396 -0.228538185
+-0.0275906362 0.0479955152 0.502920866 -1.49729526 -0.993369281 0.948278427 1.65175688 -0.620889664
+-0.0555022322 -0.249551713 -0.578336716 -0.192710415 -0.610879838 0.315629691 0.452502072 0.270818084
+0.346409798 -0.575619102 -0.242175668 -0.692572296 -0.32150346 0.1478488 0.737724006 -0.0732428804 0.64962256
+1.08822942 0.183446407 0.336425573 -0.22566326 0.684112072 -0.46497345 -0.289752096 -0.800382912 0.441696137
+0.571760893 0.00312520517 0.590494633 -0.280976772 -0.230548009 -0.740742743 -0.149623647 0.677414
+-0.128202379 0.810636818 0.391883731 -0.0750225484 -0.901346743 -0.0131646097 -0.493168145 0.11464598
+0.381131411 0.347753167 1.07518339 -0.898011744 -0.633297741 -0.570508897 0.154841959 0.647093892 -0.518683434
+-0.316714674 -1.04355764 1.49292791 0.183485568 0.360649318 -0.340406775 -0.214998126 -0.208537057
+-0.708950639 -0.250350028 0.503477812 0.468444169 -0.0621292815 0.361988842 0.134391874 -0.813460112
+0.280403078 -0.508111417 0.636869013 -0.275210589 0.607561409 -0.0788847432 -0.62869817 -0.442530453
+-0.302860022 0.294384122 -0.121762596 0.00932752155 0.0511530153 0.647668898 0.691300094 0.198959187
+0.119717002 -0.130916163 0.209450632 0.0624647588 -0.387427807 -0.286077976 0.145359397 0.299356371
+-0.162770987 0.325872332 -0.21997264 0.20158574 -0.57550782 0.172260895 0.378427774 -0.00900290441 0.510097921
+0.363953203 -0.339662135 -0.434338003 -0.193236053 -0.0842235312 -0.136561781 0.114464194 0.221168235
+0.744972348 -0.770371497 -0.300761938 -0.338508427 0.241223484 -0.0142548615 -0.225571781 -0.633375466
+-0.590479434 0.675694406 0.738480031 0.0353575535 0.318584234 -0.433290422 -0.0871154144 -0.854198635
+-0.188600749 0.283950239 0.88327086 -0.105308138 0.700222194 -0.398492575 -0.469965786 -0.213143975
+-0.258046091 0.199038446 0.280261964 0.229943097 0.550855398 -0.828181684 -0.459491462 -0.448815972
+0.0267198272 -0.193404004 0.384346545 0.207750738 0.752437532 1.22187054 -0.0642720535 0.400162816
+-0.841247022 0.956822991 -0.56443429 0.460094571 -0.851711273 0.666297495 0.833073735 -0.35947457 -0.236836642
+0.0889563411 0.167163119 -0.436139166 -0.359679908 0.441865414 -0.881749928 0.690344512 -0.687817335
+0.469526172 -0.99550283 1.3158561 -0.103852361 -0.137528643 -0.0866379514 -0.00592258805 -0.0713946894
+-0.275349706 -0.345795482 0.433104515 0.438244611 0.779789746 -0.777283728 0.218216583 -1.28345883 1.52430212
+-0.284724742 0.870568991 -0.738641858 0.121247396 0.0935780853 -0.56087184 -0.5555287 0.596196473 0.477930695
+-0.0629649907 -0.0508846305 0.161367655 -1.46369898 0.707074165 -0.982478678 0.694293678 -1.00293624
+1.78691339 0.0578819588 -0.556180596 -0.631623209 -0.162433907 -0.286102086 -0.128718719 -0.169487327
+0.708942771 0.738970995 0.786869109 0.407034039 -0.0858573467 -0.376684368 0.294831336 0.0354994498
+-0.139505908 -0.361419946 0.507857382 0.872658193 -0.518482208 -0.256383985 0.092325069 0.391338468
+-0.650165677 -0.253451496 0.13482213 -0.332888991 0.175436378 -0.20412235 -0.0847496167 -0.409350216
+0.64277041 0.377548933 -0.233482167 0.0912605971 -0.294635355 -0.02284793 -0.382998258 -0.0137250749
+0.24042584 0.579861045 0.170520321 -0.130513027 -0.413939118 -0.76997757 0.629220843 0.735129237 0.0638630763
+0.0706008896 -0.17127718 0.0663938746 -0.9041816 -0.514413655 0.435182124 0.883749187 -0.253073364 0.284725398
+-0.458686113 -0.786153316 -0.0218082722 -0.26188004 -0.0848899484 -0.0113509065 0.874745429 1.05787897
+-0.783703387 -0.55841434 -0.466284186 -0.203972101 -0.38449356 0.199506328 0.616775036 1.16647542 0.841101527
+-0.0400286615 0.199074864 -0.408520967 0.590039372 -0.392145127 0.167027831 -0.379699588 0.154560238
+0.215579852 -0.21134232 0.247104317 -0.184607551 -0.110769391 -0.245639414 0.267181903 0.245506719
+-0.606833279 0.30452013 -0.299428701 0.196948647 -0.509208322 0.736041546 0.184038714 -0.412136108
+-0.197405443 -0.131316289 0.459901452 -0.363818765 -0.0620409288 0.233872995 0.848505318 0.524543345
+-0.608438373 -0.0685826614 -0.75505662 0.958922505 -0.206867248 0.494194657 -0.229889467 -0.183662161
+-0.295042068 -0.432621181 -0.100798815 0.165774703 0.159742862 0.0723376647 0.632425964 -0.144390166
+-1.00952268 0.159995854 -0.573678851 0.300905645 -0.408390641 1.05229294 0.497816145 -0.736883104 -0.613762259
+-0.33601746 0.0404671915 -0.252570391 0.0644860715 0.470132589 0.882985771 0.557210028 0.235659406
+0.0555193312 -0.0603782274 0.11607305 -0.078786917 -0.0876058936 0.0342435278 0.0486465842 0.333378732
+-0.134454906 0.368300825 -0.232858181 0.132352427 -0.103438824 0.478543788 -0.0818115845 -0.220529392
+0.0944138393 0.0952100828 -0.0299766846 -0.0502483211 0.556122243 0.503652751 -0.436926633 -0.0286263637
+-0.147883654 0.347342163 -0.381250143 0.144675761 0.301235467 0.875483692 0.0283065774 -0.242230788
+-0.289596975 -0.320179999 0.403021008 0.497229695 0.269505382 0.500221968 -0.383769214 -0.127031341
+-0.483303994 0.110615514 0.0521353707 0.571761429 0.163474634 0.729357243 -0.443063498 -0.555317044
+-0.118864879 -0.089604795 0.00788041577 0.166418046 0.838297069 0.977707386 -0.863022268 -0.525740981
+-0.487185538 -0.00951325614 -0.230359226 0.361920238 0.543635726 1.10716999 1.15493 0.76804626 0.0524915829
+-0.509909451 0.68215698 0.187113538 -0.417466998 -0.992677629 0.742762685 1.55299795 -0.690137506 0.0150996055
+0.0787695125 0.838005722 -1.30145192 -0.690460443 0.709177315 0.0122479638 0.822576165 0.164169028
+0.0868200436 -0.730015635 0.0583422221 -0.697844148 0.118179508 0.740926981 0.153698787 0.887984991
+-0.708920121 -0.0751408339 -0.743854105 -0.110779002 0.63794601 -0.0226146188 -0.564948201 -1.40487063
+1.44325304 0.803267717 0.233976841 -0.603786826 0.107133418 0.752188265 -1.43038058 -0.871716142 0.992472053
+1.40992296 -0.654506564 -0.198808447 0.159321874 -0.763413429 0.224056467 -0.71236372 0.780178368
+-0.0876927897 0.768060565 -0.163823679 -0.49739942 -0.0977668911 -0.528166413 -0.118373252 0.185107335
+0.413795531 -0.0217357576 0.403700739 0.922714055 0.698387206 -0.31513983 -0.606517375 0.355767637 0.77026999
+-0.908569932 -0.63964206 0.598042428 1.15378916 -0.897015572 -0.489122599 0.39980793 1.14702511 -1.16285241
+-0.584354222 0.343269557 0.0798581317 0.471375734 0.182814822 -0.223254845 -0.124797449 -0.263645589
+-0.143978179 -0.0251756497 0.341709018 0.0387106538 0.391613752 -0.357665539 0.135625497 -0.453646928
+0.0986343026 0.0747794509 0.476115644 -1.18836069 -1.13372838 0.990026534 1.45348918 -0.53480655 -0.024046449
+-0.0308324918 0.74481225 -1.67603922 -1.16272581 0.838999748 1.98845041 -0.764785707 -0.00979006756
+-0.29196465 -0.319451153 -0.388635963 -0.393683761 0.307949156 0.52067399 0.0889732614 0.453185976
+-0.596325397 -0.0852241293 -0.826321185 -0.316267669 0.151059568 0.828522205 -0.119349755 0.849786758
+0.731952488 0.134649217 0.320704043 0.116020672 0.230389476 -0.462361813 -0.296684682 -0.600178361
+0.0791605785 0.714998543 -0.0681494549 0.957703948 -0.609386265 -0.057735268 -0.931378424 -0.0215484425
+0.555782735 0.0824404508 0.748211145 0.576993644 -0.289804757 -0.833090007 -0.0216337442 -0.39552626
+-0.12120004 0.644267976 0.289461851 1.2915765 -1.13158536 -0.422001153 -0.700451732 0.15950717 0.317987889
+-0.414863437 -0.298987091 -0.783382058 1.03940868 0.238441706 0.370897382 -0.19622159 -0.433105826
+0.0906799734 -0.835304022 0.105476283 0.25026831 0.620957434 -0.260237992 0.501250088 -0.0306735337
+-0.718535542 0.148200065 -0.31116876 0.553016782 -0.214809194 0.628804266 0.0934969783 -0.724871933
+-0.166422874 -0.353870273 0.318785757 -0.252834886 0.195495307 0.0635275394 0.651858568 0.537495553
+0.202557698 0.155610606 -0.0572557822 0.0477370806 0.121549204 -0.453645855 -0.214289755 0.0819825754
+0.374891162 -0.280124813 0.387845784 -0.211233601 0.291235149 -0.612394273 0.201865986 0.265918136
+-0.00669691153 0.609609365 0.385453552 -0.424438655 -0.390536785 -0.158139065 -0.080079332 -0.173546806
+0.190791234 0.132648945 0.746429324 -0.726428568 -0.142306253 -0.500355005 0.255009085 -0.132008001
+-0.126394972 -0.600917816 -0.528951645 0.454795212 0.854133248 -0.00688391551 0.410579085 -0.507359028
+-0.0522565842 -0.902635336 -0.157947138 0.213233426 0.934048295 -0.176883146 1.01761603 -0.370095313
+-0.447400838 -0.0854899734 -0.177478448 0.0279729608 0.355173022 0.191386655 0.689261556 -0.754572332
+-0.341559768 -0.577506542 0.0908309892 -0.225736648 0.650914192 -0.0845552757 0.981809855 0.862425506
+0.322933525 0.0785332769 -0.619772673 0.451390773 -0.294620246 0.0386267155 -0.699859917 0.517497301
+1.18194711 -0.589164197 -0.103153117 -0.147469148 0.421102434 -0.797534764 -0.201961517 0.254766732
+-0.535205662 0.321942538 -0.467412502 0.295211524 -0.645885825 0.896500349 0.0265894253 -0.311731189
+0.230376855 -0.32067287 0.168789953 -0.48461026 -0.0268497169 0.0702426732 0.520682335 0.414570838
+-0.396587461 -0.0510943234 -0.98191005 1.0619874 0.0996445492 0.439235121 -0.417638719 -0.04153708 0.328732193
+-0.802535295 -0.37503922 0.493334621 0.745359004 -0.362642616 0.151893303 -0.0441680364 -1.0092634 0.322793245
+-0.671390891 0.380749792 -0.539755642 1.34957778 0.411892772 -0.627012312 -0.346542597 -0.353477716
+-0.0520923026 -0.270869493 0.00881790649 0.551841915 0.932911277 0.755609095 0.54062593 -0.328617811
+-0.31004715 0.103088446 0.265358299 -0.419509858 -0.314942509 0.496509224 0.871620774 -0.575869262 -0.16438368
+0.0389330722 0.475181758 -0.796093464 -0.159343496 0.00804301724 -0.0667213947 0.0165580716 -0.0264643952
+-0.208162338 -0.181722328 0.393154979 0.486013532 -0.221486241 0.188495502 -0.336598277 0.0437871069
+-0.429953367 0.0665352046 0.133599833 0.716849685 0.0732553378 0.0509284176 -0.635795772 -0.602147698
+0.501609623 0.825481832 -0.0913817286 0.208788201 -0.175623834 0.210560516 -0.982799649 -0.556244493
+0.330634236 1.11710227 -0.342072248 0.361876965 -0.553853691 -0.575019121 -0.203374639 -0.13714692
+-0.0949705094 0.103929251 0.853865266 1.10671234 -0.775543571 -0.40698275 -0.542199612 -0.105899744
+-0.314986914 0.384656847 0.475690335 1.1485604 0.619449496 -0.0412962027 0.211559832 -0.227100968 0.321057945
+-0.420756906 0.128967032 -0.282808185 -0.0260110665 0.484875619 -0.282454669 0.517459273 -0.465881735
+0.0772628635 -0.470482439 0.377414316 0.084185183 -0.460592866 0.270818353 -0.117885165 0.0875069797
+-0.461774021 0.639044821 0.130672738 -0.573076308 0.0497754961 -0.151562512 0.604958951 -0.519440651
+0.128056183 0.0505495258 0.79145515 0.258952677 -0.509538293 -0.00889632851 -0.569924891 0.711029589
+-0.138758272 0.519894898 -0.0310783405 -0.384866059 0.00207802141 -0.498604804 0.168632194 0.0449629463
+0.373932391 -0.0319129527 0.443734437 -0.165778771 -0.888050795 0.137945309 -0.486810207 0.278307796
+-0.307072371 1.00163794 0.336316139 -0.787236094 -0.281796128 -0.463888049 0.155404672 -0.293220103
+0.170359969 0.363848865 0.827439487 0.370976001 0.26026237 0.0295649264 0.0525218472 0.0062424168 0.0268074591
+0.0225707721 0.151119262 0.0345161036 0.422566056 -0.19330892 0.48677519 -0.28650403 0.309646636 -0.247380465
+0.405768782 -0.0513785034 -0.110595159 0.177794665 0.161654085 -0.0894615501 -0.000398361037 0.485434383
+0.54110235 -0.43134439 0.116796359 -0.162443146 0.476761967 -0.414214849 0.302823603 0.124352403 0.803269684
+-0.0873817578 -0.150625691 -0.244806245 -0.168845013 0.270066559 0.621888578 0.201112136 0.474156648
+-0.489244819 0.00410198886 -0.53225404 0.143443823 -0.0153545467 0.68004626 0.120018609 1.09157228
+-0.539138138 -0.589663088 -0.0915284529 -0.0882545337 0.0191741642 0.410463989 0.630450428 0.84726125
+-0.847332656 -0.281236857 -0.480067909 0.27096802 -0.181738675 0.369301349 0.345213234 0.916976929 0.967505276
+0.521218598 -0.25418207 -0.956611216 0.568986654 1.24728096 -0.256956279 0.37247622 -0.22872071 0.433597386
+-1.08448827 -0.48698476 -0.0582658015 0.681229651 0.544952691 1.13201571 -0.963618815 -0.376344323
+-0.452749014 0.0596716367 -0.552005529 -0.136439443 0.206448317 0.419942468 0.759515464 0.46034953
+0.0103866281 -0.328195751 0.126760527 0.366372317 -0.666215062 -0.549193621 0.499161035 0.873950541
+-0.456289798 -0.0936776847 0.118679129 0.731385648 -0.888366163 -0.302206367 0.319042921 -0.107778355
+0.868615389 0.492889702 -0.512007296 -0.547543347 0.023642581 -0.129231408 -0.0458064526 0.288529128
+0.346787512 0.696395338 -0.64528513 -0.108478606 -0.273277432 0.213804841 -0.000331067102 0.139583632
+-0.772880197 -0.916474462 0.711067915 1.09785342 -0.315230191 0.149188653 -0.129223302 0.429803878 -1.23843729
+-0.700703204 0.658688664 1.54023349 -0.525954723 0.227227882 -0.45729208 -0.504772782 0.0807972997
+-0.134124279 0.08802858 0.288215697 0.39487043 0.530999005 -0.680106938 -0.133327886 -0.374711394 0.0415439196
+-0.0651876926 0.522223353 0.0253035538 0.792992234 0.482440442 0.145162255 0.444530249 0.134500518
+-0.231489614 -0.175777212 -0.20469147 -0.112921722 0.0484772138 0.424990922 0.0404146574 0.572015047
+-0.465351939 0.100738138 -0.486396194 0.272527367 0.36464116 -0.0115457904 0.795971036 0.473285407
+-0.521070004 -0.530988336 -0.0987382829 -0.052174814 -0.21957691 0.291430235 0.281206995 1.08950412
+-0.822040498 -0.539999545 -0.414555311 0.391781807 -0.153027996 -0.167339474 -0.35882467 -0.350493878
+0.299412191 0.655352533 0.0596772954 0.333766997 -0.555374801 -0.0686882213 -0.623331726 -0.0384710692
+0.0848626122 0.846938133 -0.0790561214 1.01549935 -0.390974879 -0.473607868 0.0116938008 -0.00677113375
+-0.0414333344 0.175646588 0.424604028 0.599318743 -0.819964349 -0.337026656 -0.325241297 0.266090631
+-0.376346469 0.539135873 0.237485826 0.863609493 0.38439101 0.175502568 0.0930877253 0.0531223752
+-0.0720961243 0.336755395 -0.157669455 0.418297827 -0.208129361 0.250374824 -0.101442479 0.558985651
+-0.432168931 0.170922086 0.0638200268 0.519347072 -0.420342058 0.157973185 0.14969857 0.762371421 -0.808222651
+-0.157366529 0.470964938 0.478434891
+    """,
+    """
+1.15882158 0.874180377 0.408095479 0.0196108166 0.622228384 0.553838909 0.15724197 -0.060214337 0.300685257
+0.542479753 -0.160421759 -0.071644567 -0.0175096113 -0.0604478121 -0.126593664 0.073801741 -0.342374891
+-0.175131187 -0.39334628 -0.0520444475 -0.624710381 -0.607721925 -0.403856963 -0.0624385588 1.04072475
+0.461589426 0.473623872 -0.136598036 1.01624155 0.486831158 0.550808311 -0.0340672098 0.391344786 0.295004159
+-0.210574791 -0.336716145 0.526386201 0.627523303 -0.123900861 -0.122055687 0.411447078 0.073632665
+0.197556809 0.187485427 0.360434562 -0.0246123206 0.0835675374 -9.45149441e-05 -0.195453048 -0.195125133
+-0.30464834 -0.043748986 -0.119705364 -0.00757704582 -0.311703175 -0.0520224012 0.422221184 -0.155034289
+0.0957175121 -0.401449114 0.637194514 0.00781309232 0.724464834 0.0218893513 -0.260096043 -0.243413299
+-0.526869237 -0.61179316 0.0215550791 0.012108543 -0.0512873791 0.0195858106 -0.229411051 -0.562821567
+-0.21642752 -0.414760977 -0.0401817858 -0.25333032 0.229644984 0.162291825 -0.718858063 -0.675919294
+-0.739305615 -0.516626894 -0.548948586 -0.340150684 -0.144143373 0.176266819 0.703885317 0.693793416
+0.143224314 0.103729911 0.756370723 0.682734668 0.101084605 -0.0365915783 0.296048284 0.467390537 -0.421016723
+-0.15716657 0.446200639 0.806976914 -0.34896791 -0.0473256111 0.239494532 0.207763895 0.150824726 0.260972798
+0.226187244 0.0108626913 -0.0980380848 -0.0210338049 -0.220916659 -0.0316672251 -0.397475034 -0.0271734856
+-0.271924198 0.169014022 -0.479552329 0.07429602 0.229095027 0.0452731848 -0.075068213 -0.276317447
+0.422354788 0.145679981 0.353545278 0.131851673 -0.26933828 -0.0139205772 -0.642897666 -0.361008108
+-0.097712554 0.246970713 -0.16307126 0.20226486 -0.303637981 -0.313658983 -0.248199463 -0.287285388
+-0.103233255 -0.187877521 0.149720177 0.172972292 -0.749033868 -0.473552227 -0.686604321 -0.322937489
+-0.569017887 -0.176441789 -0.201182172 0.278308064 0.613130152 0.568185329 0.29726842 -0.0373481438
+0.140520498 0.333151191 -0.154221147 0.0583786219 0.231039345 0.570003092 -0.172280133 0.145612597
+-0.325213581 -0.122808665 -0.0969211832 0.177709132 -0.398800164 -0.0364250503 -0.249648213 0.264882237
+-0.70291096 -0.454232395 -0.153814256 0.260081291 1.2344377 0.741817534 0.944808781 0.317113996 0.979514897
+0.435905576 0.566372871 -0.0404829644 0.631723702 0.429763138 0.144625381 -0.0622299537 0.504982293
+0.493408233 -0.158497378 -0.100158483 0.573096275 0.200806633 0.566352785 0.477786094 0.281622082 -0.206174567
+0.0661818087 -0.102535017 0.00284159346 -0.15301311 -0.10697414 -0.0536855347 -0.280256659 -0.187458485
+-0.379172802 -0.139919624 0.679437876 0.0655505359 0.491952181 -0.291886449 0.547358692 -0.0982200876
+0.605205536 -0.0731152296 -0.0709042847 -0.210341945 -0.280891597 -0.462749988 -0.00174000917 -0.0655450076
+-0.108255997 -0.142287314 -0.0255623572 -0.46835947 -0.034146443 -0.324850142 -0.0684693828 -0.413323969
+0.123827867 -0.0508563295 -0.58816433 -0.672813296 -0.614581347 -0.426296502 -0.626792848 -0.523408949
+-0.407143235 -0.0596663468 0.894421101 0.351827145 0.560664237 -0.0978771374 1.1504879 0.385439813 0.655374169
+-0.0323322788 0.407129139 0.237316296 -0.158494845 -0.389991164 0.61444962 0.583657086 0.0258864872
+-0.128967255 0.418888688 -0.00501959119 0.179416776 0.0365227908 0.421626389 -0.0738921985 0.142654166
+-0.0203820504 -0.190507233 -0.245095119 -0.28173843 -0.138020471 -0.0575006641 -0.0680529475 -0.213962406
+-0.0897926986 0.443992138 -0.32453984 0.294272333 -0.446687341 0.669528365 -0.0869109705 0.756542325
+-0.0127618294 -0.17867054 -0.36618948 -0.399416506 -0.640072703 0.0830716863 -0.0379123166 0.0314713717
+-0.0115322042 -0.186859712 -0.620136678 -0.135694399 -0.406836122 0.0699067041 -0.422650933 0.344302028
+0.0635681227 -0.642987669 -0.814116001 -0.743296683 -0.510239601 -0.446386069 -0.435121745 -0.169353738
+0.118296869 0.973874807 0.952662289 0.434482157 0.456597954 0.574386239 0.492105067 0.107477866 -0.122124068
+0.433220267 0.61322099 -0.208264902 -0.141425297 0.354238272 0.671509683 -0.344041765 -0.031615518 0.390070379
+0.330651462 0.350976497 0.610196531 -0.123272479 -0.198337749 -0.197715104 -0.16029498 -0.223760948
+-0.0772185996 -0.244861081 -0.0805561543 -0.406425089 -0.0546500571 -0.537573636 -0.0306070279 0.42249918
+0.237653852 0.0836138502 -0.196357071 0.290874273 0.0417411253 0.24954243 0.0283340849 -0.207461953
+0.00347628049 -0.505207658 -0.342572004 -0.153781593 0.174289882 -0.355294138 0.0846135989 -0.168378413
+-0.210448742 -0.141298935 -0.0860765502 -0.23625356 -0.316678584 0.0344758146 -0.0744415373 -0.668624818
+-0.530895472 -0.663244128 -0.385930061 -0.768028259 -0.308127344 -0.424404591 0.0928296819 0.731605828
+0.635512173 0.279330343 -0.00701516168 0.874867022 0.654564798 0.379917681 -0.0677371621 0.323654205
+0.522294939 -0.341920227 -0.21736823 0.441706985 0.73990339 -0.298753947 -0.0639019385 0.277794898 0.159314439
+0.179938227 0.148052022 0.298058689 0.0837820768 0.0884840637 -0.0592316464 -0.235287338 0.0295731761
+-0.324599355 -0.0731448829 -0.144713864 0.0768673271 -0.405362934 0.0679131001 0.315394133 0.0431784987
+0.03658849 -0.301242054 0.47532922 0.158728436 0.455422759 0.141862288 -0.197017848 -0.0493034162 -0.55864203
+-0.40165019 -0.0708518401 0.201059997 -0.112508766 0.110485613 -0.19405815 -0.452298105 -0.138750151
+-0.388851076 -0.0519535132 -0.381278783 0.278344244 0.0958210677 -0.724337399 -0.513906837 -0.602637649
+-0.405955166 -0.504769802 -0.274316311 -0.152086645 0.304540515 1.00672376 0.34452492 1.26108849 0.428886116
+0.430761456 -0.135926068 0.693767607 -0.135054663 0.432725817 0.14814207 0.469486177 -0.0177029893
+0.0864773542 0.0956548378 0.0758539885 -0.0987921059 0.40267235 0.0762039497 0.667268336 0.70058167
+-0.22116971 -0.480697691 -0.000228387449 0.0145607889 -0.214354545 -0.327439934 0.0491557531 0.30698517
+-0.541633427 -0.478174686 -0.288921356 0.0560434088 0.334382117 -0.310930669 0.753763616 -0.213924587
+0.369309098 -0.388410628 0.813145518 -0.125167757 -0.18263936 -0.482772768 0.0109183351 -0.415022016
+-0.147145092 -0.240694761 0.116728596 -0.0474745631 -0.307627559 -0.594856739 -0.0357936136 -0.0965149477
+-0.230575696 -0.527944326 0.0543329678 0.058420036 -0.729412675 -0.804005504 -0.504767954 -0.222573504
+-0.628620207 -0.566547096 -0.218093842 0.174575508 0.64218533 0.0265841465 0.971693933 0.0537079833 0.77842021
+0.0139159625 0.90199393 -0.016581241 0.304337233 0.0294171069 0.187828302 -0.172233194 0.320297033 0.238256261
+0.176783711 -0.0221639033 0.239614487 -0.141202256 0.485357165 0.302568376 0.113942496 -0.282791197
+0.289399147 0.208258405 -0.275945157 -0.364217967 -0.117148601 0.2374814 -0.313176453 -0.268925816
+-0.221360981 0.234502763 0.27895543 -0.579158664 0.58546555 -0.403620243 0.482892394 -0.383534759 1.11177814
+-0.0714493021 -0.235841736 -0.512317061 -0.0770642161 -0.544104636 -0.0182369445 -0.164953113 0.434714109
+-0.035037566 -0.271858186 -0.723921895 -0.0380997993 -0.22677955 -0.0107577564 -0.351844013 0.391195893
+0.2982997 -0.731022179 -0.828724384 -0.50584507 -0.20067288 -0.405021995 -0.373567224 -0.0869126171
+0.255465418 0.70559895 0.72286737 0.863335967 0.681301951 0.249480098 0.0802964717 0.239676699 -0.140077218
+0.288294852 0.311117649 0.147981405 0.160089746 0.0258260835 0.326926142 -0.204692453 0.0582240298 0.220373228
+0.346797347 0.575137734 0.948111475 -0.338101864 -0.459389985 -0.139864549 -0.0529602505 -0.253913611
+-0.234730616 0.0133065796 0.346553952 -0.640882075 -0.26751861 -0.304928869 0.256211042 0.182151109
+0.0740303397 0.430371046 -0.0154715749 0.121054858 -0.127287522 0.479321003 0.0519068539 -0.250094384
+-0.184393823 -0.248034194 -0.233636633 -0.280805975 0.130395383 -0.188245401 0.214035124 -0.303012788
+-0.296398252 0.0123910084 0.047107514 -0.282493263 -0.44960019 0.101877764 0.0959881842 -0.75834769
+-0.604068398 -0.372373849 -0.108222798 -0.693217397 -0.295190156 -0.34694308 0.306942046 0.651678979
+0.447060913 0.582631707 0.272987127 0.6288324 0.330450594 0.488947034 0.111641057 0.260255247 0.350933433
+-0.0243168436 -0.015307446 0.242098019 0.46452412 -0.0703764483 0.0972621813 0.168551534 0.0681458861
+0.367909253 0.496571362 0.0483228005 -0.120634496 0.162595972 0.214477673 -0.285450488 -0.151541054
+-0.0519541092 0.244330794 -0.332492143 -0.06831038 -0.18020156 0.214257613 0.231474966 -0.244531438
+0.363983095 -0.292194098 0.472351015 -0.0938547179 0.766682267 0.144377917 -0.299106121 -0.187893465
+-0.317551196 -0.248074502 -0.127450436 0.232950807 0.0493131578 0.243994117 -0.319755942 -0.533779681
+-0.120363139 -0.143189371 -0.100848921 -0.350767881 0.321910203 0.37798962 -0.803644538 -0.635072827
+-0.442173302 -0.125023574 -0.443616599 -0.303536803 -0.181010038 0.50389272 1.16399503 0.877821267 0.835354686
+0.261664242 1.15079641 0.552684367 0.497614324 -0.0992979258 0.619685352 0.496594697 0.0310134366 -0.175700173
+0.491695106 0.61261797 -0.214638114 -0.161742955 0.620507479 0.330124497 0.450548381 0.377820164 0.269164443
+-0.150218844 0.0017401668 -0.176980644 -0.00209864299 -0.190257668 -0.212991193 -0.154685661 -0.166017428
+-0.153163716 -0.36646989 -0.168865323 0.593576133 0.0778914765 0.209747061 -0.328788072 0.673184395
+-0.0316588022 0.532883823 -0.148269832 0.00621711276 -0.215120792 -0.384965986 -0.489290446 -0.0419021659
+0.067052789 -0.180744544 -0.110905126 -0.0398230515 -0.368739635 -0.222182542 -0.303397894 -0.082892105
+-0.458752185 0.0488410182 -0.0438613892 -0.597663939 -0.755706489 -0.644839823 -0.599806368 -0.611281931
+-0.542773902 -0.341557413 -0.0818025768 0.955589592 0.441675395 0.422292292 -0.108250394 1.33702219
+0.525248826 0.61098367 -0.201453149 0.435849428 0.348403066 -0.296729296 -0.449557126 0.675622106 0.701661289
+-0.120470963 -0.142033279 0.373572558 0.0922987014 0.182321474 -0.0628835931 0.571837485 0.0387507789
+0.126803279 -0.0422182567 -0.155841038 -0.136686742 -0.384236217 -0.284304112 -0.0362351015 -0.011630293
+-0.289131194 -0.0978227481 0.352852136 -0.248012394 0.229664162 -0.611668229 0.769253612 -0.0885804817
+0.824976981 -0.0252641737 -0.215652525 -0.328049958 -0.451121092 -0.594110429 0.0177593175 0.070434019
+-0.0732450783 -0.0570158772 -0.208952725 -0.571520567 -0.229505509 -0.462354928 0.0763155371 -0.387910604
+0.267457724 0.157062963 -0.739687562 -0.711411774 -0.701758742 -0.523674428 -0.454229593 -0.374980509
+-0.139036238 0.141789377 0.940458715 1.026847 0.393407196 0.376326919 0.681333721 0.665492356 0.0107290512
+-0.151730016 0.448455572 0.606150508 -0.28009966 -0.194147065 0.387977749 0.714572072 -0.409162939
+-0.0276057385 0.450093776 0.525525153 0.322808266 0.530104399 0.0530722141 -0.0558019429 -0.254808307
+-0.22179094 -0.202085555 -0.0590950027 -0.308608294 -0.153217167 -0.341237664 0.00380232534 -0.55225718
+-0.0751778632 0.511765957 0.322552234 -0.000190388455 -0.182408631 0.349531919 0.0825834647 0.185484007
+-0.0507656708 -0.125472188 -0.0654466972 -0.558718562 -0.400619835 -0.124893948 0.25025177 -0.425956994
+0.0546674505 -0.125831887 -0.18800053 -0.163873956 -0.2121571 -0.303385139 -0.313448459 -0.061741665
+0.00356987957 -0.735291243 -0.521983385 -0.724125147 -0.414222986 -0.687246621 -0.319826096 -0.506631196
+0.0943360627 0.773225844 0.719241798 0.101222232 -0.0491372719 0.97148627 0.807714939 0.179443032
+-0.0446451306 0.354835033 0.543850362 -0.516178429 -0.425691545 0.631835938 0.925704718 -0.31982258
+-0.0124328407 0.30529362 0.250609249 0.126198366 0.132177591 0.269619673 0.160751373 0.0807342008
+-0.0605206378 -0.259826303 -0.0449937172 -0.451657832 -0.15605101 -0.0985120535 0.282673389 -0.338855296
+-0.00171355566 0.302082956 0.0731044561 -0.0462768078 -0.322808415 0.475831211 0.220134512 0.356932074
+0.149735942 -0.253867865 -0.0949576721 -0.639984787 -0.404306233 -0.0586203337 0.311451077 -0.101242006
+0.092965059 -0.233264476 -0.380256414 -0.251954556 -0.306595385 0.00531787332 -0.30500254 0.237693712
+0.057963457 -0.679395437 -0.474332929 -0.76793474 -0.366342455 -0.540146768 -0.134531841 -0.0945299938
+0.223916575 1.00938547 0.435561955 1.10697591 0.450689673 0.638157845 0.040022511 0.566574514 -0.119060181
+0.428842366 0.182010904 0.290195972 -0.0765768811 0.178061098 0.234263867 -0.0472124405 -0.0742388219
+0.372062474 0.138473541 0.586721063 0.70640862 -0.148008972 -0.419697762 -0.100204475 -0.0304090437
+-0.21755299 -0.327440649 -0.0653244331 0.164183199 -0.415516019 -0.35748601 -0.26582256 0.0665302128
+0.331026912 -0.214683473 0.522536993 -0.264142334 0.420044154 -0.341477931 0.778589487 -0.225649446
+-0.195958585 -0.331514448 -0.132508725 -0.382744938 -0.132226676 -0.0729116946 0.0414527394 -0.0659871623
+-0.281067252 -0.53557235 -0.0942443237 -0.0916819423 -0.224910706 -0.537697196 0.120982222 0.0826872364
+-0.748926938 -0.790750861 -0.57973069 -0.330154151 -0.603271663 -0.465702176 -0.351079017 0.224729672
+0.76051116 0.230462819 0.695468366 -0.0187608059 0.966608822 0.221949935 0.921595037 -0.082565695 0.312075645
+0.104499757 0.0554532707 -0.141827762 0.44385311 0.422456235 0.12307258 0.0522187948 0.259453535 -0.0492173247
+0.300723612 0.294314772 0.18197827 -0.168190002 0.25643 0.119298317 -0.260633796 -0.340128481 -0.154206768
+0.0942436233 -0.225325778 -0.23890771 -0.113061652 0.216221914 0.195075139 -0.536847889 0.458757311
+-0.569882452 0.644373536 -0.290321678 1.12064075 -0.0513129085 -0.282983452 -0.445258856 -0.228419185
+-0.495192826 -0.0256228745 0.00698325876 0.30629313 0.0639132485 -0.253199488 -0.678949237 -0.157515109
+-0.172584265 0.0319864489 -0.464871138 0.370252132 0.262327135 -0.78681922 -0.769101977 -0.564592004
+-0.19246076 -0.434946865 -0.376806676 -0.0244320966 0.41195336 0.837832451 0.780211568 0.69778049 0.577103138
+0.350394309 0.283890128 0.0519234352 -0.0905678496 0.306118131 0.410387158 -0.00650440622 0.0431578606
+0.179509982 0.457193583 -0.226598084 0.0374197848 0.206912458 0.379947096 0.607523501 0.707755089 -0.325483322
+-0.363741308 -0.148353353 -0.0173335727 -0.223220333 -0.193805963 -0.0235476568 0.175399646 -0.472539246
+-0.156365484 -0.229759797 0.209665567 0.282144219 0.15566361 0.23600629 -0.0177711248 0.156501815
+-0.0640495494 0.436597377 -0.0393705815 -0.233436376 -0.117038682 -0.316948473 -0.288596213 -0.138335124
+0.126596868 -0.212019429 0.150455534 -0.22919327 -0.277799159 -0.0287060365 0.0745247826 -0.298049152
+-0.446188629 0.053509675 0.0620231926 -0.804334521 -0.608803988 -0.460954994 -0.227756128 -0.597264826
+-0.226735845 -0.21332863 0.405641049 0.669443846 0.620641112 0.520501196 0.324616373 0.730303705 0.440222144
+0.357941568 0.127585039 0.175239787 0.371975332 -0.110018782 0.00881873816 0.389377832 0.692102194
+-0.129907578 0.164423525 0.182984963 0.101117283 0.30885902 0.481650382 0.132870883 -0.0483905785 0.200092912
+0.205756739 -0.296633899 -0.188929409 -0.131106958 0.0665897131 -0.293155044 0.0765467361 -0.268145949
+0.284429044 0.230635509 -0.0591964051 0.215912268 -0.174095824 0.447493553 0.0725680366 0.652558327
+0.194327816 -0.336874396 -0.133835524 -0.442373693 -0.222267702 -0.109544657 0.383330226 0.0207596049
+0.313341409 -0.322375774 -0.401406527 -0.135638714 -0.0541331843 -0.025138516 -0.200327203 0.36462009
+0.264538109 -0.793689489 -0.511192322 -0.53526938 -0.269124508 -0.413741618 -0.0249205474 -0.0881088153
+0.221449435 1.23050725 0.904828131 0.398793399 -0.25582692 0.64054352 0.510587811 0.129718795 -0.119707085
+0.393348873 0.524261415 -0.21686703 -0.215524212 -0.0217407849 -0.241401702 -0.179651201 0.00418850314
+-0.279831558 -0.278620064 -0.399356276 -0.157413945 -0.654166102 -0.647890151 -0.514666259 0.0146766072
+0.972219527 0.514912844 0.545992076 -0.0611228384 1.16791928 0.527529538 0.532829821 -0.168380409 0.433274806
+0.347188711 -0.200310931 -0.278594226 0.577216327 0.612106442 -0.125426263 -0.141141236 0.44693467 0.103935204
+0.147374928 0.0781426579 0.436103612 0.0174962152 0.0479514599 -0.00862291548 -0.215368986 -0.111733936
+-0.291980177 -0.141971871 -0.0542728938 -0.00859164447 -0.321816623 -0.0686390847 0.389933646 -0.313983828
+0.281552583 -0.463578343 0.604045153 -0.185061604 0.818858325 0.0309675243 -0.217746466 -0.239467055
+-0.43561092 -0.564790189 -0.0449519195 -0.0249696635 -0.0368455723 -0.0702771842 -0.223708615 -0.511122882
+-0.25789243 -0.3631441 0.0443464257 -0.357296526 0.283341855 0.0344379134 -0.688222945 -0.702468932
+-0.77478838 -0.555704892 -0.529534698 -0.424548179 -0.247315004 0.102127261 0.810845673 0.859161973
+0.227022722 0.127120867 0.808702528 0.738833368 0.162171915 -0.0737559423 0.272472769 0.628562629 -0.44471404
+-0.226276606 0.447863638 0.905315638 -0.451434135 -0.085286729 0.282155991 0.310523063 0.16315864 0.356632024
+0.155205414 0.114274696 -0.0535221174 -0.0899229422 -0.202614933 -0.0494710766 -0.331458151 -0.139300212
+-0.198722839 0.237889335 -0.480419695 0.0876932666 0.269288212 0.088752605 -0.00955843646 -0.209478289
+0.383907527 0.165103406 0.37340489 0.1375231 -0.289240956 -0.020072965 -0.562188566 -0.388049871 -0.22237514
+0.341997743 -0.17303364 0.141991317 -0.24503684 -0.307826161 -0.265568942 -0.16242224 -0.14475292 -0.214818746
+0.17363365 0.267977864 -0.786868155 -0.472304821 -0.734173477 -0.403149754 -0.552415907 -0.0580676422
+-0.178767771 0.372197002 0.63765341 0.57095629 0.414295167 0.150315881 0.228313595 0.369575977 0.023245655
+0.133362025 0.251169056 0.608025491 -0.249686107 0.173465177 -0.28814593 -0.152722061 -0.136790469 0.312859625
+-0.471386701 0.0181737691 -0.193381965 0.357934773 -0.786091387 -0.49619022 -0.243298739 0.354866087
+    """,
+    """
+-0.204366907 -0.237147614 0.223502576 0.487283885 -0.228795737 -0.035988953 -0.122637026 0.186074167
+0.00979705248 0.369048685 0.136421248 0.399197549 -0.375255615 -0.00313491188 -0.209032729 0.0913336426
+-0.148727238 -0.0124920765 -0.0911267325 0.125603244 -0.456109881 -0.417185962 -0.285324663 -0.334783465
+-0.278805375 -0.106477484 0.0197501015 0.268087238 -0.0668106154 0.316141546 0.258948863 0.525732815
+-0.194332778 0.123265192 -0.112000197 0.0747285932 0.0189491324 0.307992309 0.196863413 0.389838845
+-0.220393345 -0.0223431811 0.142538488 0.168573067 -0.0282474607 0.197576836 0.239625469 0.371442139
+-0.264823914 -0.0084739374 -0.187347189 -0.050495021 -0.117896691 0.0108541315 0.0296846721 -0.0509551652
+-0.306049228 -0.130790979 -0.0395760909 0.0857007802 0.148354769 0.176232964 0.201381087 0.360313207
+-0.194989771 -0.179566994 -0.296579063 -0.131316274 -0.0205666535 0.139041245 0.0481265672 0.0677399561
+-0.165560424 -0.273147643 -0.108654954 -0.0412178971 -0.0793724507 -0.0318249837 0.0437850878 0.0652075559
+-0.579812646 -0.526060402 -0.437638819 -0.374055743 -0.269024551 -0.250797004 -0.236243472 -0.352439702
+-0.169346556 0.115235791 -0.106964447 0.223616645 0.0579207055 0.266727954 0.263565779 0.365332097
+-0.0432904884 0.208686963 -0.0846435875 0.168875501 0.116938911 0.182285085 0.0905465484 0.169384211
+-0.0720368773 0.118422434 0.0461952277 0.191130772 0.00562588358 0.210641772 0.119460024 0.32770741
+-0.170799151 0.0339000635 -0.227441728 -0.0575822294 -0.105550043 0.0335164592 -0.156872004 -0.0597676784
+-0.0773922279 -0.0137825683 -0.0561126024 0.0300891865 0.281683028 0.141260773 0.191193461 0.244807065
+-0.186985776 -0.154889748 -0.281575173 -0.125363961 0.135124117 -0.00952054746 -0.0292707738 -0.0457159504
+-0.129538655 -0.14502795 -0.0020042914 -0.115648329 -0.175042063 -0.00989382342 -0.018208947 -0.0231625177
+-0.471253604 -0.397969574 -0.461551279 -0.280581146 -0.359845281 -0.285085231 -0.342994034 -0.362282991
+-0.100716956 0.0672869086 0.148215652 0.35873723 0.0699893311 0.148479432 0.00027231549 0.13148576 0.150247768
+0.108582057 0.125830367 0.254720628 -0.0996866748 0.044585932 -0.149635583 -0.0980525538 -0.0959910825
+-0.0258083586 -0.100837067 -0.0232788734 -0.293836445 -0.397014946 -0.404259324 -0.450847417 -0.396949381
+-0.0423883498 -0.176515654 0.195105255 -0.0613985918 0.207884073 0.324905396 0.367072105 -0.162519023
+0.0103009082 -0.0678972676 0.166486129 0.0357253551 0.19527477 0.191951975 0.283288866 -0.151553482
+-0.0214344822 0.151965037 0.256781399 -0.0891472399 0.0656150281 0.2069107 0.311403304 -0.130395979
+-0.0228799693 -0.0166087989 -0.0392193161 -0.181544989 -0.143861085 -0.0257711243 -0.0277694203 -0.131272152
+-0.150329858 0.00871979352 0.11977873 0.0946099758 0.145020992 0.325388879 0.307971358 -0.108507469
+-0.148093984 -0.0619668253 -0.0565538108 0.0357653573 -0.041172754 -0.0526065454 -0.0298210774 -0.130190939
+-0.170307413 0.0160497911 -0.0127876969 -0.0802224055 -0.13328664 0.12555176 -0.0411403216 -0.361104071
+-0.358585447 -0.253973752 -0.25791508 -0.315871298 -0.363653481 -0.260826916 -0.524549127 -0.143549681
+-0.0820083991 0.0877021998 0.165675044 0.0496437326 0.174240977 0.247164622 0.293472856 -0.0112357857
+0.0868611485 0.00140950305 0.0677819028 0.175829098 0.155230775 0.225015193 0.155981466 0.012826439
+0.0986114517 0.232538834 0.173979148 -0.00234894943 0.0720197856 0.178570956 0.155766219 -0.0711139441
+0.0441278554 -0.0532014854 -0.15363197 -0.0836941525 -0.0638086498 0.041282516 -0.153503582 0.0231940877
+-0.104285784 0.150761202 0.0437350832 0.179538772 0.0550447963 0.174368441 0.143002987 -0.0279657003
+-0.192501649 -0.146525055 -0.129469082 0.203815758 0.014193723 0.0314819068 -0.148740724 0.00853394344
+-0.249198526 0.181946695 -0.0832998604 -0.058571104 -0.131009087 -0.00543770473 -0.104488671 -0.333781153
+-0.366700679 -0.328528911 -0.400105715 -0.231308177 -0.434944987 -0.235706255 -0.581394732 -0.149276912
+-0.0561253875 0.0513532534 0.220651686 -0.0150000285 0.177090347 0.216435596 0.356076896 -0.0735230744
+0.142617911 -0.0264844205 0.126007333 0.0653115809 0.123174109 0.145638824 0.151789322 -0.0864964873
+0.0855988488 0.164445788 0.264753968 -0.00527177891 0.11624708 0.136342943 0.205654681 -0.0586326011
+0.112829253 -0.150671646 -0.00760808215 -0.189539075 -0.039407298 -0.0618573241 -0.029770365 -0.0532674268
+-0.00300104707 0.0856469348 0.186456472 0.130348712 0.098243244 0.195567578 0.252690792 -0.103178158
+-0.115637079 -0.174998909 -0.0374687761 0.0702982172 -0.0917779878 -0.0905317664 -0.0435543768 -0.0862215012
+-0.15251109 0.0983027071 0.0105314935 -0.134174481 -0.0625074878 -0.0159436911 -0.129719272 -0.366349876
+-0.310466528 -0.237804919 -0.312895954 -0.380748421 -0.346152186 -0.375880808 -0.503806412 -0.00777643966
+0.10929662 0.086059317 0.194204375 0.113299407 0.17298995 0.204031676 0.246545523 0.095749639 0.194330245
+0.0160749275 0.0367707238 0.18227981 0.125790149 0.0969146416 0.0306096468 0.10137707 0.150498763 0.145360827
+0.145800516 0.020487966 0.100099504 0.0951024443 0.0970273763 0.041052673 0.100633748 -0.0921783298
+-0.101391666 -0.111295626 -0.0658740997 -0.210631162 -0.265191734 0.0343620442 0.000318060862 0.138699785
+0.00935378112 0.286114186 0.0750284418 0.066859901 0.0705707446 -0.0376998708 -0.162353486 -0.128064185
+-0.198890492 0.206945658 -0.0592616685 -0.0337716974 -0.108975217 0.0106962612 -0.128453568 0.0948132277
+-0.0527663492 -0.0574080981 -0.104531355 -0.0330074392 -0.111511618 -0.25396207 -0.263332665 -0.346845895
+-0.40319401 -0.297543854 -0.386828691 -0.436939895 -0.591335654 -0.171940506 -0.109087206 0.075840503
+0.217848703 -0.0539247468 0.154769465 0.281065375 0.304936528 -0.0202152357 0.0944726467 0.0740991458
+0.176579073 0.099321492 0.140792325 0.193892553 0.247858405 -0.0759222284 -0.0283977501 0.184577793
+0.290221035 -0.0945892036 -0.0612829477 0.177811563 0.252433866 -0.210418001 -0.018457327 0.0254108105
+0.0126126986 -0.163240865 -0.126064941 0.0451370589 -0.00473471684 0.00509118056 -0.0920416936 0.183705077
+0.0912069976 0.112557195 0.0777115598 0.224150851 0.248480126 -0.144980952 -0.192191601 0.0480108224
+0.0210820828 0.0486878082 -0.0923518389 0.00551106455 -0.122107163 -0.0758649856 -0.264612556 0.21818921
+0.0355042666 -0.169776097 -0.197966367 0.0923898667 -0.118653432 -0.443636894 -0.410450488 -0.189005703
+-0.183023557 -0.368736982 -0.471497953 -0.397332221 -0.387060612 -0.012080661 0.0240177028 0.188431188
+0.119430117 0.119104579 0.0545825623 0.242673978 0.271878093 0.0937876478 0.134623155 0.0423098132
+0.00985533744 0.181918293 0.137047768 0.168910459 0.113204211 0.016755417 -0.0635903999 0.313509315
+0.150994912 0.0215297174 -0.0451540165 0.142831132 0.160082668 -0.00986681506 -0.0157912709 -0.0182556976
+-0.0169795454 -0.0472735912 -0.134404674 -0.0258907415 -0.157978937 0.100798905 -0.102417603 0.260731339
+0.0765937492 0.12684387 -0.073319681 0.206613824 0.0422933251 0.0101948464 -0.203739285 0.114021361
+-0.131096303 0.09081541 -0.138246924 0.00938721094 -0.189658001 -0.0137562016 -0.208554134 0.328934878
+-0.0357736871 -0.158428818 -0.243909582 -0.0830507874 -0.236870244 -0.315459728 -0.435386598 -0.21408467
+-0.325364083 -0.388116032 -0.390398324 -0.379061431 -0.479554087 -0.0823542029 0.072875075 0.129387915
+0.240289897 -0.0936467946 0.0983565003 0.185606569 0.283850163 0.0880514756 0.111642212 0.0367046669
+0.157514602 0.0819845572 0.0752070248 0.0954077467 0.200095788 0.0594612733 0.0786852464 0.244869143
+0.242083728 -0.112672098 -0.0271799006 0.120628066 0.145782426 -0.149615407 0.0573389865 -0.0639035031
+0.0179476272 -0.26163587 -0.189765409 -0.11832048 -0.0793307871 0.0369822197 -0.0315003172 0.249959797
+0.171833858 0.113524854 0.053576842 0.126480862 0.172808915 -0.0056507038 -0.0902743638 -0.065235734
+0.0373351015 -0.0144460751 -0.0914078131 -0.0751084313 -0.0730872378 -0.0546892136 -0.162469387 0.218669623
+-0.00173771009 -0.239615306 -0.188378036 -0.0394496843 -0.174162582 -0.394720048 -0.386496007 -0.192336127
+-0.244321913 -0.420086473 -0.435371101 -0.317682177 -0.450615019 0.0672517642 0.0758449882 0.111011803
+0.149040058 0.132200897 0.0909359828 0.141871497 0.20431371 0.146344349 0.235793129 0.0164874326 0.0363995843
+0.205709726 0.178344861 0.103776686 0.117967457 0.120431736 0.156214356 0.254020602 0.107816465 -0.0408736281
+0.0445025489 0.079373844 0.058588855 0.0491212271 0.114134632 -0.0381048061 -0.0365867354 -0.124174938
+-0.0987503156 -0.100375094 -0.113140449 0.211981699 -0.0320506021 0.302598238 0.115453772 0.115238763
+0.0163127817 0.169670925 0.03346847 0.0256481804 -0.162496537 -0.0434530526 -0.0771843344 0.0731102675
+-0.129498929 -0.0586349703 -0.223490819 0.0297775399 -0.110437714 0.225005582 -0.0446322039 -0.18185246
+-0.261647254 -0.120476156 -0.236734867 -0.273334056 -0.337756068 -0.281674296 -0.328277081 -0.314353973
+-0.401818216 -0.34685573 -0.566209555 -0.130966529 -0.00676815817 -0.0151256341 0.0435063876 -0.00835016742
+0.145175949 0.167160094 0.271024317 0.0147384685 0.170303121 -0.0471072085 0.0860600546 0.166709691
+0.204880536 0.138246283 0.126921833 -0.0310098175 0.0112289703 0.129494518 0.153843343 0.0532412045
+0.0527888387 0.116733946 0.137331858 -0.0148130832 0.0443478711 -0.0999299139 -0.0896153376 -0.00658911886
+-0.0535920151 -0.0388498902 -0.157264039 0.022186745 -0.128421172 0.107268989 0.0623321533 0.249261275
+0.112826765 0.200100198 0.120196052 0.00118308282 -0.187672466 -0.0833141208 -0.167298898 0.203117952
+-0.0317269824 0.0288594738 -0.110206552 -0.0331204757 -0.145410642 0.0952263921 -0.0492523573 -0.0231698696
+-0.161280796 0.0290668923 -0.161539972 -0.232278377 -0.3521882 -0.253077418 -0.351607263 -0.19285588
+-0.353736758 -0.241996735 -0.572051823 -0.0401123017 0.00232913694 0.0250743758 0.0329362787 0.137976483
+0.128415227 0.184913322 0.13911745 0.163187802 0.147645369 -0.00514389202 -0.0277286116 0.354274482
+0.150715575 0.14360337 -0.0042723259 0.0976226032 0.0664123893 0.161852598 0.0942252576 0.0867457092
+0.104173705 0.0703443661 0.132054478 0.119133033 0.0342978463 -0.09379296 -0.213406339 0.0410346985
+-0.025429409 0.0275778547 -0.214152381 0.122393012 -0.0985447243 0.104573593 -0.0843776464 0.357966214
+0.129066139 0.139600694 -0.0547282733 0.136123702 -0.19621478 -0.162760779 -0.279396385 0.372972369
+-0.0514175929 -0.0323202871 -0.243653253 0.00110680237 -0.139771 0.0835606903 -0.178318545 0.109030679
+-0.12084759 -0.0347295143 -0.255106866 -0.199074373 -0.3488397 -0.295542181 -0.505210876 -0.124267027
+-0.38388598 -0.181612656 -0.605112553 -0.0572903566 0.0280235503 0.0564250872 0.117625527 0.130577773
+0.130845711 0.119037896 0.155027255 0.154017419 0.102518953 0.0085387025 -0.0179736707 0.22909607 0.139376715
+0.03612772 0.000583385525 0.110984303 0.145447388 0.251316816 0.0802686214 0.0357243754 0.114535175
+0.025984725 0.0361331888 0.141257733 0.1752882 -0.0169176254 -0.117021084 -0.0474161506 -0.0199416429
+-0.0766926184 -0.296149164 0.16924493 -0.0171232335 0.227906838 0.0074260598 0.278950542 0.0435983874
+0.153409019 -0.00933719054 0.107899144 -0.0701454133 -0.117019974 -0.214818642 0.231714889 -0.154530168
+-0.0755373687 -0.234698206 0.112069152 -0.0926550031 0.115472734 -0.128869846 0.0401270054 -0.0825073496
+-0.11591579 -0.328527659 -0.107745029 -0.224187657 -0.265490144 -0.450696319 -0.227312297 -0.308124036
+-0.419605494 -0.655525684 0.0786423609 0.0946823284 0.0619661361 0.0747308657 0.216499105 0.108921126
+0.0652549639 -0.0111542651 0.223289624 0.168491989 0.003342096 -0.134902224 0.370135099 0.065682739
+0.0952072069 -0.0516592376 0.309646308 0.164940223 0.158467591 -0.00522149773 0.0823659301 0.0894572064
+0.0376056507 -0.00703385333 0.253051132 0.113284893 -0.160773873 -0.177270636 0.0200824421 -0.0337272771
+-0.201267377 -0.423887253 0.203517526 -0.0420908071 0.0975968167 -0.113335386 0.366452813 0.024077272
+0.0657780245 -0.0754046217 0.1229157 -0.207288101 -0.139169484 -0.277078688 0.332063258 -0.0571588427
+-0.0211128742 -0.312895805 0.156368926 -0.0890504122 0.0661114454 -0.203650758 0.0580183975 -0.101380475
+-0.0609494671 -0.21209769 -0.151189208 -0.226598531 -0.317759693 -0.497878671 -0.141491398 -0.366021305
+-0.433689654 -0.624557912 -0.03403382 -0.0201523919 0.000302651111 0.106523119 0.100270294 0.0326526314
+0.194210708 0.256090134 0.0786613375 0.100529298 0.101589568 0.0295055863 0.167253345 0.106486268 0.162951529
+0.138439164 0.0502043068 0.040156249 0.207998678 0.156482294 -0.0134425368 -0.0404066555 0.113116138
+0.0946547613 -0.0106856208 0.025804203 -0.0118071074 -0.0512373261 -0.0777360722 -0.1238368 -0.00742579903
+-0.157916635 0.119968556 0.00735335937 0.258156091 0.0941394344 0.0909623653 -0.0337426402 0.195746243
+0.0548157096 0.0350581221 -0.143992409 0.0174204931 -0.139156356 0.131814554 -0.0785272643 -0.0250012465
+-0.275057107 0.0337144248 -0.129873767 0.298488617 0.0641421452 -0.0344327055 -0.176801145 0.0194936823
+-0.201304495 -0.205417112 -0.4061957 -0.183510333 -0.181139112 -0.260593951 -0.395570487 -0.385940194
+-0.61611867 0.0487870388 0.0596380606 0.119637862 0.0786057636 0.206920862 0.0422315896 0.208079129
+0.168303266 0.129893407 0.0375540368 0.060731709 -0.0386709236 0.321131527 0.15256083 0.0927427262
+-0.0441253856 0.0789814517 0.0179985389 0.262304366 0.116989255 0.00256822049 0.0254009459 0.112732194
+0.0674083531 0.0722481534 0.0388127565 -0.0782049596 -0.135351241 0.0644154474 -0.194133088 -0.0378093794
+-0.19117181 0.17619361 -0.0718954727 0.233817965 0.0198923219 0.191864729 0.0439225808 0.201602131
+-0.0236581564 0.152791321 -0.205573708 -0.0140111707 -0.256711334 0.254764676 -0.202077061 0.0410280749
+-0.417257041 0.0547560528 -0.238003314 0.317427784 -0.117986567 -0.113211036 -0.182530105 -0.0254462361
+-0.2228221 -0.16037105 -0.381866455 -0.322270304 -0.47021395 -0.200135961 -0.449924409 -0.243025362
+-0.650352895 0.0889918283 0.0380768217 0.141129121 0.150239274 0.0966165587 0.0494659729 0.0671842396
+0.102522433 0.110718414 0.117046639 0.0296287593 -0.0212816317 0.219783753 0.0167191382 0.00410994608
+0.068072021 0.261659563 0.144158036 0.264520973 0.133477494 -0.0509403199 -0.0626316145 0.023490848
+0.00975764729 0.0546828024 0.122963667 -0.0045299856 -0.100931257 -0.134388059 -0.141042605 -0.164418265
+-0.162882447 0.178960055 0.0298562739 0.255553842 0.0603079163 0.121303663 -0.00542802829 0.152402088
+-0.0549957119 0.168088913 -0.0595818795 0.00963164773 -0.15073593 0.116475746 -0.11375355 -0.114420362
+-0.24960047 0.0731321573 -0.134609103 0.221925452 -0.0389387496 -0.119148307 -0.282508105 -0.0595771372
+-0.397880942 -0.150550023 -0.345799416 -0.153495595 -0.313918501 -0.315980881 -0.456226885 -0.405532867
+-0.60821867 0.176887855 0.0386571065 0.0276879072 0.0246769041 0.170312017 0.0465846062 0.140644282
+0.0298519153 0.232242256 0.144331768 0.0765942112 -0.105789818 0.306181431 -0.000726851809 0.0891353264
+-0.0320398249 0.261350721 0.190463811 0.256907642 0.0428353064 0.0495918132 -0.0412306935 0.04618733
+-0.147071704 0.117837161 0.144857347 -0.0466441624 -0.0779718161 0.029629888 -0.144897297 -0.179684997
+-0.396625698 0.274474502 0.00920865871 0.262239546 0.0339651927 0.252594739 -0.0359581746 0.141603336
+-0.0383715257 0.18422322 -0.158444703 -0.0693329051 -0.211508542 0.249165431 -0.223178968 -0.0419389866
+-0.363620847 0.131401598 -0.112081446 0.168459713 -0.0706753805 -0.0163990706 -0.205194935 -0.0892919973
+-0.329967499 -0.151521683 -0.295202404 -0.334101528 -0.403590739 -0.362527966 -0.400208056 -0.242178604
+-0.647385836 0.0153295016 0.00589478062 0.0453433841 0.0600749664 0.157314405 0.18752408 0.0506015308
+-0.0210546199 0.137702957 0.0617240556 0.0624452792 -0.0417154357 0.259107828 0.185362056 -0.0584878512
+-0.101785377 -0.0316049419 -0.0409454741 -0.131678581 -0.299050122 -0.168805659 -0.259034812 -0.29985106
+-0.576906681 0.0949134231 0.0724622309 0.0373953544 -0.0234577954 0.136621565 0.0655857101 0.10374929
+-0.000526413554 0.320111841 0.254655659 -0.0111837164 -0.0616258793 0.257094383 0.0863553733 0.0415483303
+-0.165115401 0.256996185 0.197699845 0.18435666 0.101197034 0.107147433 0.119045712 0.0268645789 -0.125896528
+0.23917228 0.218292564 -0.0324943438 -0.140881285 0.0055461172 -0.0633419529 -0.127234325 -0.368414491
+0.182275012 -0.016511308 0.196887136 -0.198323786 0.35849306 0.0398452245 0.0517532751 -0.140972182
+0.132926807 -0.0845369846 -0.10229481 -0.205570281 0.285791248 -0.0978112593 -0.00129378273 -0.307704091
+0.138952658 0.00408870215 0.146253303 -0.133124515 0.0495889336 -0.167434514 -0.0558545478 -0.375363052
+-0.0718002468 -0.223868653 -0.314659983 -0.451377153 -0.0985141471 -0.469798684 -0.395696074 -0.529645085
+0.248610035 0.162741631 0.023824634 0.0951249301 0.174501836 0.087193802 -0.0861859396 -0.048262883
+0.314484656 0.341059148 -0.0343980119 -0.0107695051 0.145348847 0.120441735 -0.025155263 -0.183223486
+0.331255764 0.28153792 0.205018178 -0.0296514966 0.0300954767 0.130723104 -0.100602023 -0.127440229
+0.202783987 0.277417719 -0.135950804 -0.110760853 -0.0383280329 -0.213006809 -0.415926784 -0.278295279
+0.253380716 0.0634221807 0.0994035378 -0.0512473434 0.187375307 -0.00345154316 0.072512202 -0.0376950204
+0.202845439 -0.0757852197 -0.170633376 -0.223840088 0.166012779 -0.132914737 -0.121052817 -0.181694016
+0.274317622 0.0472941995 0.0449236408 -0.119366929 -0.0325640216 -0.103213638 -0.263518572 -0.14535597
+-0.127916083 -0.267567366 -0.304579914 -0.43187207 -0.281198502 -0.377592802 -0.376051277 -0.595388532
+0.23607713 0.165344238 -0.0482085608 -0.159012213 0.427319765 0.24471271 0.0369306467 -0.0787746683
+0.252438009 -0.0996263325 -0.0560090952 -0.210112959 0.260679454 0.244541943 -0.102705084 -0.199483261
+-0.241898328 -0.0655492395 -0.164453715 -0.485184669 0.0387345217 -0.379089475 -0.457408488 -0.538885534
+    """,
+    """
+-0.927140236 -0.641242504 -0.465241104 -0.210474804 -0.314528167 -0.301311433 -0.452997535 -0.212914571
+-0.193666682 0.124684259 -0.126827836 0.127200425 -0.140003517 0.19242157 -0.0985583141 0.212150156
+0.0178721715 0.283147395 0.0796282217 0.307997257 0.173179701 0.218243539 0.399649948 0.54864949 -0.701981604
+-0.581359744 -0.500675499 -0.476697564 -0.234246239 -0.273624003 -0.253003061 -0.252182811 -0.176143348
+-0.0196251646 -0.268997371 -0.248343572 0.124227814 0.0534672961 -0.020399997 -0.178573057 -0.250388861
+-0.208206877 -0.280401409 -0.0783645064 -0.160923779 -0.0286200773 -0.0533027723 0.0162110198 0.0951500461
+0.28018713 0.0589661933 0.117757358 0.187938944 0.192528188 -0.0323884375 0.177124918 -0.275143385
+-0.571736872 -0.00302972761 -0.248894274 0.0644178838 -0.180133358 0.284372687 0.0587418675 0.100657046
+-0.019456597 0.192966133 -0.00300145708 0.353735983 0.081338577 0.392567277 0.179959968 -0.0876307487
+-0.15407449 0.152871728 0.142120019 0.107951075 0.0910718888 0.409538984 0.250042498 0.283827245 0.155463532
+0.353362501 0.249157682 0.261468798 0.285761535 0.444554299 0.383830667 -0.449940234 -0.330244988 -0.562491357
+-0.462214559 -0.213622123 -0.133386686 -0.371234059 -0.361208797 -0.0487405993 0.0408951305 -0.2923868
+-0.192326084 0.0502041578 0.259618014 -0.342398763 -0.252527356 -0.0916353613 -0.0407117531 -0.168596312
+-0.146165907 -0.0104502598 0.0237038694 -0.142463565 -0.195460528 0.350783646 0.27256009 0.0239990596
+-0.0141828023 0.280885726 0.267961055 -0.175848901 -0.100850783 -0.214383066 -0.280153066 -0.214049503
+-0.202253118 -0.0333065726 -0.0766519904 0.0650555268 0.0100716827 0.0925945938 0.210914761 0.0440606028
+0.0495257825 0.223277092 0.304014742 0.118677922 0.149314284 0.157887757 0.0348162539 0.206157073 0.0283631496
+0.190162852 -0.0237929001 0.250850976 0.0818664134 0.332216918 0.330679774 0.272563279 0.190591827 0.291501611
+0.232586369 0.324770361 0.137839824 -0.436291695 -0.256027192 -0.412431628 -0.40057534 -0.0022336836
+-0.00560353603 -0.161577106 -0.116432406 0.00651696837 0.070555836 -0.252860695 -0.223909736 0.294181585
+0.184926346 0.192163259 0.22806713 -0.0347450376 -0.013488058 -0.0519263558 -0.105589613 0.466481477
+0.285826683 0.014147168 -0.0679982156 -0.756417751 -0.550301492 -0.593256235 -0.357050091 -0.616871595
+-0.360578775 -0.307061821 -0.194057122 -0.383494854 -0.219869882 -0.142905056 -0.0910071507 -0.216984287
+-0.0707039833 -0.184719801 0.0221474748 -0.522236228 -0.151952684 -0.209226355 0.161118031 -0.437614828
+-0.0862549096 -0.123350024 0.149841368 -0.0971004963 0.239459723 0.0943251848 0.377730519 -0.0189862829
+0.177434117 0.0335298777 0.243171513 -0.580062211 -0.467408001 -0.132590517 -0.0299039315 -0.263204306
+-0.189072087 0.110800408 0.10525208 -0.123098455 -0.0720682889 0.287337989 0.0776944011 0.062076427
+0.0503925458 0.345040709 0.275256455 -0.270216852 -0.0442870744 0.204169765 0.366635531 -0.165569261
+0.0455526561 0.257143676 0.475041956 0.220584542 0.301461458 0.414521247 0.510544837 0.103651218 0.303397894
+0.405600816 0.502105176 -0.594214737 -0.529358864 -0.374441326 -0.422492355 -0.390039742 -0.315475225
+-0.288660705 -0.266642511 -0.170473456 -0.0971349329 -0.145323098 -0.250828475 0.0120180259 -0.0768836215
+-0.0346426591 -0.133471549 -0.296122462 -0.12696588 -0.231294781 0.0052284291 -0.242747232 -0.034024816
+-0.101307616 0.0539322682 0.157656714 0.274167269 0.146130353 0.221916169 0.177735627 0.199839666 0.0284543466
+0.0766347423 -0.2806499 -0.378690481 -0.0180011578 -0.0855555087 -0.134950235 -0.108892679 0.26529181
+0.102745295 0.0582022816 -0.0655814782 0.250044018 0.035329774 0.295550674 0.0371754356 0.384740949
+0.100108683 -0.090423584 -0.0648269579 0.189411089 0.258194834 0.00956856459 -0.00222658226 0.347840697
+0.344092071 0.307254761 0.193476558 0.445915252 0.36078763 0.250809073 0.193107843 0.496188462 0.352213472
+-0.740165472 -0.300148189 -0.528935134 -0.220092714 -0.546924114 -0.247151643 -0.443959594 -0.119517423
+-0.272176772 0.0784825832 -0.287299186 -0.0314778052 -0.149977833 0.163266405 -0.263504893 -0.0351232141
+-0.219925448 0.0254828501 -0.140884355 0.127160072 -0.372455388 -0.0758573338 -0.248906672 -0.0286398325
+0.209650561 0.34145388 0.0533772297 0.199888244 0.10231398 0.269467026 -0.095050931 0.0694200173 -0.369974554
+-0.14976795 -0.0835560188 0.0678785741 -0.282806128 -0.0390538573 -0.0268985219 0.139064953 -0.0582320131
+0.146799818 0.0305525027 0.154952258 0.0523576066 0.242590547 0.140213758 0.199298918 0.00635408051
+0.105610467 0.26131314 0.284806997 0.00120805751 0.0151665378 0.197849303 0.209417418 0.369904667 0.255924374
+0.344989538 0.342975885 0.232336342 0.286269903 0.277793318 0.259204358 -0.428938091 -0.325615227 -0.51041019
+-0.321820199 -0.287860096 -0.199675709 -0.390889376 -0.347612888 -0.0350222103 0.0782164484 -0.288639367
+-0.0993088335 -0.0286245067 0.128040686 -0.320350558 -0.167689398 -0.0470745787 -0.0207064897 -0.101461418
+-0.133318096 -0.117224671 -0.0688518509 -0.232643038 -0.178456008 0.353272051 0.348849624 0.192500859
+0.0880743638 0.219056085 0.0771380663 -0.205421254 -0.145614058 -0.198042616 -0.19517155 -0.0940853432
+-0.117510252 -0.0373819284 -0.115276836 0.00919160806 -0.000347891502 0.134785756 0.106209427 0.149787411
+0.097506173 0.14857994 0.194189399 0.17489554 0.0816632733 0.136145294 0.0150301345 0.175125495 0.112327583
+0.0734111816 -0.0140846465 0.216172919 0.0395843126 0.482621163 0.219968304 0.452721655 0.187807441
+0.237781346 0.192168936 0.294878036 0.0166497771 -0.713083625 -0.541142941 -0.316303432 -0.219221994
+-0.644545615 -0.51889801 -0.212853894 -0.194264099 -0.225928754 -0.194390565 0.0475397259 0.0550089218
+-0.231381446 -0.238358602 -0.0351826325 -0.0806281716 -0.46418196 -0.0718163773 0.010403458 0.351236582
+-0.47054252 -0.212724715 -0.130101323 0.169143319 -0.0206735078 0.142444268 0.289925456 0.491521686
+-0.229261428 0.0219630804 0.0889827833 0.238435417 -0.259181768 -0.315570772 0.0791459605 -0.0311666634
+-0.204266474 -0.262712151 0.0621604435 -0.00297041843 0.176873714 0.100819916 0.381258458 0.181328669
+0.199140698 -0.087493293 0.245715111 0.0357490294 -0.0199289061 0.108255245 0.321138591 0.500650823
+-0.0983793736 -0.0482858643 0.0808414221 0.324617296 0.33600226 0.386126041 0.487303525 0.564224482
+0.0727091655 0.134763807 0.219431251 0.254347742 -0.388548255 -0.46789524 -0.258273751 -0.260365188
+-0.430427104 -0.430211157 -0.137377888 -0.361529261 0.0269834772 -0.139493272 0.0554986373 -0.107800715
+0.0530724749 -0.227779493 -0.101606183 -0.243732944 -0.19801186 -0.119815692 0.0696240664 0.0751660317
+-0.31845516 -0.277864009 -0.0702805296 -0.0545673445 0.118455857 0.158683985 0.31471163 0.399057955
+-0.0476210788 -0.153612167 0.0120546762 0.0874313638 -0.0549271256 -0.268337816 0.140221313 -0.138623789
+-0.00298689026 -0.287425041 0.0634906366 -0.160493538 0.234050915 0.0141349714 0.344083637 -0.00507563958
+0.249480382 0.0130875502 0.166657493 -0.19449015 0.0609984845 0.0749488547 0.323372662 0.258949667
+0.0619670339 -0.051249221 0.184165627 0.137670532 0.384875685 0.272344798 0.413859099 0.331483722 0.224801958
+0.0545144007 0.29011786 0.103535548 -0.527794063 -0.279125214 -0.290686965 -0.0922976807 -0.537725687
+-0.402462035 -0.3831411 -0.193962395 -0.123337507 0.0608980916 -0.117831357 0.0555733629 -0.266691983
+-0.149099797 -0.27999258 -0.0744715855 -0.167370722 -0.0317684971 0.106517576 0.261478364 -0.403880358
+-0.257283598 -0.155797422 -0.127139792 0.24981679 0.153546959 0.363825172 0.30115819 -0.0837229714
+0.0171300955 -0.0135513134 0.0537996367 -0.0746348128 -0.0740536079 -0.0185987186 -0.0238771364 -0.135592863
+-0.180576608 -0.188933358 -0.14549683 0.204341039 0.16693233 0.175214961 0.113683753 0.0499221273 0.118890867
+0.0719940364 -0.144831762 0.238018885 0.172698796 0.386652648 0.223997369 -0.0575378165 -0.0879233032
+0.0510113128 -0.00839832705 0.456921786 0.294372022 0.450587034 0.322459996 0.182865739 0.0120011279
+0.235811293 -0.0911786854 -0.293628573 -0.285316974 -0.269080967 -0.29941985 -0.454652786 -0.399734169
+-0.407151788 -0.406823009 -0.00198190589 0.105233349 -0.0866723657 -0.0486321859 -0.0469549857 -0.111921012
+-0.260526538 -0.317510158 0.0793165416 -0.00671070442 0.159803405 0.0682524294 -0.236485839 -0.390945584
+-0.14242655 -0.297045261 0.36542806 0.177062213 0.395076573 0.0900749117 0.00401026849 -0.249012217
+-0.0174371786 -0.242479876 0.0212196559 -0.0356517062 -0.0147024393 -0.157549083 -0.0333659984 -0.248557895
+-0.0568453185 -0.196952149 0.353777319 0.150847629 0.112914167 -0.00474876678 0.0790684745 0.0527276099
+0.00815208163 -0.154120862 0.236177415 0.0866642892 0.331936687 0.064810887 0.106224589 -0.120365523
+0.205680788 -0.219673678 0.417370528 0.125982419 0.486194074 -0.0031421457 0.221602827 -0.0917431489
+0.11266204 -0.272945791 -1.01263046 -0.685786545 -0.598506093 -0.401381314 -0.491004109 -0.315286547
+-0.2079449 -0.106723405 -0.503275573 -0.254411668 -0.298754275 -0.0427260026 -0.141652033 0.00986642018
+-0.0300206318 0.0792482346 -0.485386193 -0.240579322 -0.230463043 -0.0567665286 -0.276708394 -0.101600751
+-0.00164247293 0.0799306631 0.0521249063 0.160858259 0.0897573456 0.176084489 0.115949124 0.192819059
+0.131260291 0.00168071582 -0.575505257 -0.438343197 -0.150183782 -0.0590500236 -0.266771197 -0.0603540652
+0.227896318 0.22177574 -0.141324967 -0.0610603765 0.12904565 0.160916746 0.181148499 0.0868347585 0.347762197
+0.415066451 -0.16214633 -0.0800801367 0.181653768 0.207410157 0.071618624 0.115320593 0.393520653 0.376089603
+0.307529956 0.178472638 0.399126917 0.394378722 0.358208448 0.232202262 0.572101593 0.415503621 -0.729438782
+-0.50515151 -0.49559322 -0.42956841 -0.379715443 -0.233295247 -0.180185512 -0.127145961 -0.16800794
+-0.159390584 -0.146446556 -0.218022123 0.0761830062 -0.0302047655 -0.0887825564 -0.0696499199 -0.200082973
+-0.176103309 -0.172745422 -0.10242673 0.0211031064 0.00918026548 0.0512584709 -0.0465750694 0.250306576
+0.101470105 0.183640301 0.0507600978 0.374184489 0.13499485 0.135419995 -0.0348452516 -0.311427593
+-0.420784503 -0.0365960523 -0.156495988 -0.120454289 -0.130951807 0.304087132 0.168381006 -0.00215353281
+-0.0362082087 0.214038327 0.0116511611 0.269302785 0.0141541688 0.484439939 0.252018869 -0.0116054844
+-0.170423642 0.210987166 0.085294947 0.192951158 0.089826189 0.416671664 0.248070076 0.356673002 0.178191215
+0.502995849 0.168674856 0.467322379 0.188690364 0.61882627 0.161115527 -0.659276843 -0.42391175 -0.438010216
+-0.364826947 -0.42657581 -0.260427177 -0.370129764 -0.128931507 -0.148063302 -0.0991805196 -0.233217418
+-0.127240613 0.00944969244 0.150878593 -0.196568489 -0.0879704729 -0.261408746 -0.112029202 -0.11164254
+-0.0347945169 -0.195655555 -0.0595012382 -0.147948623 -0.12546508 0.185398519 0.276408851 0.0752792433
+0.101909555 0.176527634 0.262205184 -0.0410048775 -0.0198980905 -0.400532484 -0.274026036 -0.127173007
+-0.0250851568 -0.171659276 -0.0831293687 0.0801467374 0.0977462754 0.0127597703 0.0402027257 0.203567103
+0.139652044 0.15343456 0.19897972 0.295330822 0.233977079 0.0446226187 0.0797746554 0.273289114 0.179020852
+0.0893494785 0.109363049 0.298891932 0.181427434 0.370035738 0.222286209 0.320660144 0.232782707 0.390081018
+0.303052962 0.375591934 0.297358423 -0.435252368 -0.412445694 -0.398097903 -0.447632313 -0.23146449
+-0.170196965 -0.25210914 -0.257304549 0.0340448096 -0.0490752831 -0.168306664 -0.202512428 0.118540458
+0.0400254168 -0.17118527 -0.157697245 -0.0384580307 -0.0684869215 -0.115225844 -0.214713469 -0.00102533936
+-0.0317961648 -0.140966505 -0.229318202 0.331450075 0.241872132 0.0731699988 -0.00409577554 0.281542927
+0.127765939 -0.0792108625 -0.326460838 -0.245601341 -0.301269174 -0.0581870712 -0.171332538 -0.0438822582
+-0.0561092943 0.0585674681 0.025031928 0.142332867 0.02114149 0.131540507 0.0483010709 0.254962236
+0.0303360075 0.26660341 0.0897001475 0.128575683 -0.00986132491 0.260284305 0.010064289 0.185307071
+-0.0247553959 0.252262712 0.0281238537 0.444403321 0.158693463 0.378118128 0.00604777876 0.363109291
+0.116820768 0.288407832 0.0532511733 -0.776226342 -0.564688623 -0.28606087 -0.178432137 -0.53579849
+-0.419359863 -0.158927768 -0.0538762175 -0.25996393 -0.211971343 -0.0133418068 0.0576227158 -0.222261876
+-0.210903928 0.0590942837 -0.0312790051 -0.273446411 -0.244326696 0.0563230887 0.205557406 -0.319227397
+-0.245567799 0.0202815291 0.102634326 0.108913988 0.0972346589 0.281407475 0.293921679 -0.0065358975
+-0.0386752598 0.218948588 0.154751331 -0.303551048 -0.347992152 0.0893321186 -0.0168319158 -0.215818375
+-0.148575649 0.182203904 -0.00388429803 0.161480889 0.0279876329 0.30977264 0.139041513 0.168116301
+0.103076972 0.246339932 0.13786681 0.0407382622 0.00358988764 0.324310571 0.280267805 0.0885520205
+-0.106847979 0.241015971 0.160286084 0.437207133 0.272401333 0.505608618 0.290333718 0.287161589 0.192802876
+0.339908272 0.174779996 -0.509148717 -0.531709611 -0.235521793 -0.285380781 -0.410852104 -0.39893344
+-0.165656924 -0.281688184 -0.121251263 -0.16791214 0.0129830632 -0.145855412 -0.0182255823 -0.226220876
+-0.00733746076 -0.150954068 -0.178609177 -0.220733523 0.104963943 -0.00119889551 -0.193954691 -0.252906203
+0.0473056957 -0.0683436245 0.191152066 0.0565782711 0.271331251 0.162265599 0.180422932 -0.104809813
+0.0663061887 -0.0895913392 -0.0856585428 -0.346109152 0.0739722848 -0.197549418 -0.0102107553 -0.171652406
+0.190851584 0.000184367585 0.268549919 -0.031951569 0.251324445 -0.125509918 0.28648901 -0.00351111195
+0.347917855 -0.187049851 0.202829316 -0.0434380285 0.324560821 0.0625376701 0.26399979 0.00210417877
+0.268600732 0.082039535 0.51224333 0.177723244 0.374419451 0.111683995 0.418077081 0.0440491587 0.272927374
+-0.0731101334 -0.511550426 -0.404127955 -0.27142486 -0.111231118 -0.532852888 -0.412736714 -0.241793334
+-0.199494913 -0.125597939 -0.0882242471 -0.0173836574 0.000121958132 -0.204912126 -0.225682646 -0.0919464082
+-0.132219374 -0.129638851 -0.0602139942 0.098247245 0.0876555964 -0.3143242 -0.288585275 -0.104919642
+-0.0714749694 0.185132831 0.176806524 0.328398228 0.198642924 0.0990372151 -0.0509237498 0.0896709412
+-0.0109791048 -0.128379822 -0.216114029 0.0440411791 -0.0168161616 -0.0851037204 -0.228823572 -0.0297068432
+-0.13649039 0.221118435 0.0652382076 0.199694395 0.0368908122 0.125118583 0.0927395225 0.0723716766
+-0.0646750778 0.237979978 0.155768394 0.319269836 0.190281287 0.113787249 -0.0756594241 0.144904554
+-0.118450522 0.522577405 0.233520404 0.350776315 0.206885517 0.250615209 0.0517896935 0.111632437 -0.114629708
+-0.342109263 -0.435835928 -0.257054746 -0.348570168 -0.311260611 -0.438247949 -0.320431769 -0.37622875
+0.0536138378 -0.0385073572 -0.0229084529 -0.15014039 0.00341755454 -0.204992175 -0.176680073 -0.422594905
+0.025154002 -0.0767104626 0.0923775658 -0.0680611283 -0.125717103 -0.33133024 -0.11364428 -0.271058768
+0.300899684 0.152791798 0.265598804 0.0779992044 0.0807060003 -0.105785571 -0.0712251663 -0.228946507
+0.0461743064 -0.265751243 0.0629111454 -0.256971955 0.0801985115 -0.253513843 -0.0108969854 -0.155404076
+0.272271514 0.0444410741 0.0983087867 -0.0781281739 0.113043696 -0.0713318959 0.0336820483 -0.180239469
+0.23500523 0.0202138685 0.310959756 -0.134811461 0.277138025 -0.120019317 0.122816265 -0.204674408 0.503041208
+0.215084046 0.288958669 0.0391823947 0.35651651 -0.036784742 0.0116406223 -0.318380475 -0.946794569
+-0.691134512 -0.212826267 0.160557181 -0.591235816 -0.202657238 -0.291665733 0.00617587753 -0.119307689
+0.0135211367 -0.109000869 0.216264606 -0.0392682888 0.218049884 0.0973929539 0.19222185 0.057583876
+0.220880494 0.14683561 0.260494322 0.319802821 0.379379272 0.378857642 0.238762006 -0.745929956 -0.529035926
+-0.436984718 -0.355722696 -0.36249578 -0.289608121 -0.26255402 -0.0769871101 -0.272633374 -0.194588304
+-0.274482042 -0.15200676 -0.0417609327 0.0353872813 -0.0639209673 0.042575527 -0.331892282 -0.149841756
+-0.0879750773 -0.155369714 -0.063271679 -0.0250351448 -0.0550791621 0.0259373561 0.175150394 0.225041434
+0.109998964 0.183559313 0.222078651 0.162074789 0.204652458 0.0444732197 -0.294709355 -0.236757904
+-0.0621794984 -0.17160821 -0.00298317103 -0.125153452 0.0784941763 0.166005626 0.116962932 0.0446461439
+0.0845471919 -0.0120684942 0.244030535 0.145629182 0.226012871 0.170559376 0.134796053 0.039284654 0.124486431
+0.0319715217 0.234151006 0.134278744 0.193267509 0.168811217 0.46314472 0.269016296 0.385127604 0.225900218
+0.457772642 0.171837941 0.263662696 0.0819089711 -0.469278991 -0.428549707 -0.420877278 -0.321605325
+-0.334296644 -0.206158131 -0.270513713 -0.15177013 -0.092648156 -0.00897101313 -0.258625418 -0.125793353
+-0.0715416893 0.122717977 -0.185584351 -0.0856542513 -0.0801386535 -0.0361020677 -0.123905465 -0.0689345822
+-0.0303223599 -0.0864937752 -0.156742722 -0.150279835 0.266409844 0.308520436 0.0798792914 -0.0418946519
+0.188081712 0.201290131 -0.0863150805 -0.052569516 -0.139565647 -0.178963274 -0.154179648 -0.109311916
+0.040345151 -0.0821656957 -0.0518675335 -0.158378571 0.212825164 0.174639508 0.0717024803 -0.0678833127
+0.219716951 0.141919941 0.104369849 0.0573368073 0.20940645 0.191105649 0.189818442 -0.0533864982 0.214292958
+0.0679511949 0.128667414 -0.0708705112 0.485440642 0.285196692 0.175994009 -0.00250679557 0.335025996
+0.164771318 0.14873907 -0.0963544324 -0.350055993 -0.318083376 -0.329978943 -0.340386152 0.0165719371
+-0.00997538492 -0.141359434 -0.172939137 -0.0108825238 -0.0281172302 -0.218347058 -0.264087588 0.297929555
+0.135705352 0.18058458 -0.0140453875 0.055192966 -0.113780439 -0.0995086059 -0.197803766 0.470887721
+0.300246388 0.0275149904 -0.334454536
+    """,
+    """
+-2.34057045 -1.36835003 -0.261185527 0.670162737 -1.45688152 -0.9519642 -0.566442013 -0.251651645 -0.34479937
+-0.104076006 0.472097933 0.800458968 -0.80268842 -0.0237403587 -0.451527119 0.0885133296 0.22508961
+0.711775422 0.437419444 0.922777772 -0.258338898 0.212621272 0.651680768 0.955050945 -1.5558722 -2.00771546
+-0.531854033 -0.94866991 -0.464223236 -0.907726526 0.616999984 0.0176831633 -1.0664711 -1.4135493
+-0.00565365748 -0.513430059 0.0618663989 -0.498345882 0.972254157 0.433420062 -0.833115399 -1.04903388
+-0.295405954 -0.645211756 0.175000608 -0.0452079698 0.648733914 0.314019054 -0.274987519 -0.515147328
+0.116512209 -0.216653496 0.607596338 0.2822541 0.973645687 0.426380932 -0.87035042 -1.395926 0.383817345
+-0.185456038 -0.194113851 -0.798155785 0.870654762 0.21541217 -0.33728525 -0.903400779 0.77983886 0.1286643
+0.432877034 -0.315784663 1.25427091 0.586980343 -0.075742133 -0.386064917 0.579867423 0.185982972 0.271347612
+-0.0686728582 0.894987106 0.334046543 0.280305564 -0.0833240226 0.760897994 0.285137296 0.784154654 0.28270483
+1.10905242 0.750935078 -0.898521125 -1.23076344 -1.26020038 -1.58673394 0.319680601 -0.0262332782
+-0.0779765844 -0.554705381 -0.395629704 -0.583152771 -0.706532419 -1.17093313 0.798636734 0.438181937
+0.333728701 -0.15105845 -0.385325998 -0.607671022 -0.708024979 -1.03982866 0.646504819 0.371126205 0.2566576
+-0.0673178509 0.175150588 -0.0834055096 -0.271939069 -0.613333046 1.13560808 0.833003521 0.592513859
+0.184934527 -0.185702547 -0.531857252 -0.188601017 -0.710000694 0.451723874 -0.125995293 0.17057392
+-0.37208271 0.318426907 -0.0987370387 0.0406006463 -0.447726399 0.974116743 0.454381526 0.500335276
+-0.0577290803 0.321405262 -0.0582089573 0.218651533 -0.324346274 0.778599083 0.331100285 0.367863923
+-0.0414335914 0.687492728 0.325702339 0.335435778 -0.0162230786 1.18304396 0.699582815 0.737850308 0.215108946
+-0.344887733 -0.530306518 -0.7163921 -1.0272938 0.236783311 0.020887943 -0.107115828 -0.428934991 0.0757769421
+-0.317062438 -0.357489616 -0.764326155 0.692654014 0.488306969 0.293811858 0.0367991067 0.42883265 0.143640146
+-0.0395503342 -0.388406694 1.0029974 0.690917909 0.303644598 -0.195293859 -1.95079577 -1.02196884 -0.967879653
+0.049304612 -1.42125773 -0.502753317 -0.368031532 0.534204125 -1.22678697 -0.979870617 -0.190623432
+-0.0318350159 -0.305009097 -0.310523272 0.579886794 0.505780458 -1.14365947 -0.221516103 -0.607685983
+0.216757685 -0.740737438 0.275477022 -0.24418591 0.645379305 -0.408378482 0.0306378901 -0.16791296 0.148381159
+0.209805906 0.447161496 0.477703661 0.666902721 -1.39072311 -0.433575302 -0.125003487 0.676470697 -1.13550329
+-0.257879645 -0.124510951 0.768085599 -0.552012205 -0.495500237 0.518266201 0.477251112 0.0398443229
+-0.0550853312 0.801449358 0.664677858 -0.599206805 0.3484402 0.125868142 0.818067193 -0.524324894 0.348497152
+0.0122808749 0.791119576 -0.00826827902 0.326219141 0.427428901 0.658200264 0.321543813 0.365199357
+0.681472778 0.65726465 -1.38284409 -1.78474307 -0.169574708 -0.545403361 -0.568513393 -1.18955839 0.431225717
+0.00986093655 -0.759741068 -1.28683138 0.272351742 -0.236935124 -0.0242553987 -0.677549958 0.960368633
+0.326626331 -0.560992539 -0.712845623 -0.0828155205 -0.267991483 0.021231059 -0.227156505 0.425253689
+0.0873462185 -0.0595597066 -0.2228273 0.324531287 -0.148436844 0.504672348 0.116407789 0.902204037 0.268791914
+-0.617358267 -1.12778485 0.582620919 0.0273583718 -0.279965043 -0.916549265 0.784196556 0.172047123
+-0.149760902 -0.721585751 0.939093709 0.272655457 0.2208547 -0.397844017 1.18040919 0.449722946 -0.0222776514
+-0.260332823 0.727484345 0.192636937 0.250188053 -0.16754654 0.778981149 0.241974518 0.440963477 -0.030698033
+0.912852883 0.334114343 0.621515572 0.128256053 1.11124444 0.451133311 -1.29874647 -0.0855639726 -1.63364363
+-0.538479388 -0.577726126 0.345985621 -1.05965412 -0.0678709 -0.42927748 -0.123050906 -0.991414368 -0.65592736
+0.374162853 0.618078411 -0.0975842923 -0.0290782582 -0.718657553 0.206624493 -1.0123632 -0.0982769281
+-0.145908758 0.732134521 -0.608888566 0.263108402 -0.0229058228 0.407218128 -0.574439049 -0.142315015
+0.747395456 0.88335681 0.107008748 0.246195287 -0.623291373 0.298705161 -0.841882348 0.117720187 -0.380986691
+0.47326383 -0.72059679 0.182608977 0.149579436 0.301872104 -0.21369341 -0.086174868 0.654058456 0.690991938
+0.161010027 0.196643591 -0.0939920545 0.758088052 -0.299114525 0.450756907 0.0672115684 0.795466423
+-0.327684373 0.439525187 0.444761038 0.67462033 0.0906108171 0.280505806 0.795456886 0.892423034 0.250373363
+0.466935039 -0.727381229 -0.90570581 -0.935778975 -1.28738475 0.0357057825 -0.228278726 -0.17726855
+-0.61655134 -0.0710776672 -0.468761355 -0.455126345 -0.88633877 0.673057079 0.236178726 0.261823922
+-0.443350434 -0.146875709 -0.440778911 -0.375689983 -0.7403813 0.500973344 0.127312332 0.0888336748
+-0.225132257 0.368646801 -0.0513347574 -0.0305953734 -0.469464272 0.92917335 0.551992774 0.481942892
+-0.0123610469 -0.000391016423 -0.438728333 -0.192747906 -0.652682543 0.348108917 -0.179596946 0.137645125
+-0.408939689 0.457507372 -0.0982632115 0.186132208 -0.415418476 0.884176433 0.301868081 0.498132914
+-0.190925434 0.367826492 0.00719269225 0.304615796 -0.197679386 0.601292491 0.24787429 0.381148726
+-0.102841012 0.770477116 0.308402449 0.542548835 -0.0656946227 1.00065494 0.511970758 0.677387059
+0.00387948845 -1.47806668 -0.353616685 -0.289647549 0.712770522 -2.10559297 -0.904448032 -0.82121408
+0.0784694776 -0.680747986 -0.308891922 0.326018184 0.600331843 -0.878621876 -0.744573832 0.14650099
+0.070120275 -0.692282856 0.474387169 0.0298959631 0.97428906 -1.38265073 -0.18880105 -0.812554061 0.217013225
+0.0898212194 0.518504858 0.538951755 0.818991303 -0.330505013 -0.0182763282 0.0298707001 0.246228024
+-0.850364327 0.0373458378 0.113964424 1.15766096 -1.45791507 -0.53864491 -0.461903721 0.376316428 -0.110235602
+0.124297865 0.819671273 0.886759162 -0.353614479 -0.479320586 0.456004083 0.321592301 -0.177858084 0.817623973
+0.512275815 1.30960858 -0.915805459 -0.000191219428 -0.309748501 0.461391747 0.41578877 0.760146916
+0.883551061 1.03713191 -0.0504900701 0.10758359 0.38915211 0.473577917 -0.777760625 -1.11685812 0.422128499
+0.0173894167 -1.22652042 -1.57013392 -0.116415143 -0.533940077 -0.255121529 -0.717660725 0.793748975
+0.287649184 -0.644257963 -1.06978858 0.360705137 -0.158272341 -0.106141806 -0.129277468 0.53538233 0.281110525
+-0.642635345 -0.71410352 -0.0866080821 -0.411938131 0.352935255 0.215662897 0.803695917 0.475046694
+-0.0688906088 -0.400022596 0.335303128 -0.100050494 -0.217288345 -0.710981429 0.892072618 0.433961034
+-0.682873666 -1.18855023 0.430846125 -0.212399617 0.21312815 -0.275878459 1.19212735 0.60236001 -0.0838271976
+-0.683806956 0.745726049 0.136514202 0.393546909 0.121335119 1.04878163 0.58595556 -0.1878234 -0.510598481
+0.37848255 -0.0379481278 0.805422127 0.330692947 1.21829188 0.694831491 0.206941858 -0.225696713 0.738374472
+0.00749267824 -0.876796007 0.372797847 -1.01242745 0.0470429771 -1.20569885 -0.0522869192 -1.53013813
+-0.513737381 0.0286656674 0.347366542 -0.353722423 -0.0995279774 -0.236658931 0.131212369 -0.640624046
+-0.445553243 -0.215433717 0.851916492 -0.482742935 0.473931253 -0.776291132 0.305625588 -1.1446557
+-0.215534359 0.461838037 0.855615377 0.0446039513 0.412224382 0.103263222 0.347434819 -0.357713193
+-0.174069658 -0.279317319 0.777408779 -0.483601213 0.496701896 -0.814446509 0.178478628 -1.08833241
+-0.153874844 0.473532796 0.669981241 0.129701599 0.232650936 0.207556337 0.307605833 -0.221421897 -0.163487524
+0.208873764 1.12343168 0.00625277823 0.80485183 -0.404205531 0.515836477 -0.644786179 0.121983618 0.739779294
+1.00554824 0.435912251 0.619516671 0.371485859 0.579739749 -0.10166461 0.00807595067 -0.211873382 -0.279219061
+-0.467135459 -0.675618649 -0.525740385 -0.741409957 -0.785342872 -1.09561825 0.293550044 0.0386992842
+-0.0150748864 -0.411799431 0.038515456 -0.437243104 -0.349972188 -0.885044754 0.176609784 0.11895597
+0.00060298288 -0.21791631 -0.193589017 -0.403973103 -0.45666182 -0.77236706 0.718688369 0.474196345
+0.405270129 0.0286700614 0.327205658 0.00754759647 -0.0582664348 -0.557141662 0.221628025 -0.0253474284
+0.0992829129 -0.252017677 -0.101468042 -0.496152133 -0.300860167 -0.930271506 0.689241469 0.294822484
+0.471957415 -0.108469345 0.510871947 -0.055532869 0.0348469317 -0.493321925 0.691610098 0.378369719
+0.547562063 0.177837104 0.216082498 -0.157224908 -0.0777045563 -0.503465235 0.998980045 0.602641761
+0.720073283 0.278256476 0.631717384 0.134859756 0.272620618 -0.310888469 -1.6183027 -1.26135027 -0.616417289
+-0.193837792 -1.05258596 -0.583732486 -0.0392246321 0.358174652 -1.02135456 -1.04766047 -0.0448281206
+-0.0634051785 -0.132642806 -0.313207924 0.722808182 0.491331786 -0.878660381 -0.137248099 -0.637042344
+-0.0122226076 -0.362343192 0.322972476 -0.141058475 0.369878978 -0.239344805 0.0904104784 -0.137401104
+0.0791443586 0.339175642 0.484135389 0.433550119 0.487065762 -1.00118291 -0.660884678 0.00847430341
+0.424267024 -0.739393115 -0.366708368 0.263965189 0.463214457 -0.444685429 -0.46738413 0.506890237 0.327540457
+0.155215889 -0.101136424 0.851679504 0.700301766 -0.281403899 0.257567137 0.22608158 0.521119177 -0.169626251
+0.27147603 0.209950984 0.515699148 0.195018828 0.271016359 0.437252104 0.404040843 0.485415846 0.41893211
+0.5782969 0.61075896 -1.27055395 -1.79951477 -0.0530974418 -0.656646311 -0.487892807 -1.09622633 0.653085411
+-0.05610824 -0.727258623 -1.3400116 0.414788395 -0.33861199 0.133587807 -0.64953351 1.09078562 0.278698832
+-0.435551465 -0.673712552 -0.0546392873 -0.476964414 0.147991568 -0.124920033 0.426438421 0.00670046825
+0.153197512 -0.304008871 0.34710899 -0.273010582 0.705967844 0.16534318 0.79278481 0.217591867 -0.549121857
+-1.26627433 0.613329113 -0.0338199362 -0.150856256 -0.814465046 0.938723564 0.156899959 -0.119252145
+-0.890188158 0.933706701 0.0750752836 0.374577641 -0.458269924 1.247962 0.368259639 0.145151034 -0.278686136
+0.665095747 0.0619857199 0.399895251 -0.0832683891 0.701211751 0.122922704 0.547906041 -0.0813332945
+0.814752817 -0.00218986254 0.670178235 0.216885224 0.966772437 0.244558841 -1.15900183 -0.424047142
+-1.32174969 -0.790139675 -0.231763378 0.237001657 -0.719406605 -0.222844109 -0.352572083 -0.175469443
+-0.733659506 -0.721932173 0.497085035 0.506687641 -0.02182208 -0.127180517 -0.497923106 -0.00844698679
+-0.899235964 -0.348772198 0.0944724381 0.683834732 -0.359131604 0.0409882516 0.113360994 0.290193141
+-0.473759681 -0.28370738 0.777241349 0.889559448 0.161320314 0.0971026272 -0.438095719 0.0453403518
+-0.602629781 -0.0940875262 -0.0818188787 0.32078886 -0.392477363 -0.0659349412 0.137923881 0.142256528
+-0.0789520144 -0.167980075 0.719275415 0.569443107 0.279271603 0.0965395942 0.0956036523 0.534432113
+-0.171056524 0.125265017 0.335675001 0.679033279 -0.107842013 0.173375085 0.596116483 0.664422691 0.0637970716
+-0.00620989455 0.836357236 0.931079566 0.362892538 0.290032476 -0.547056913 -1.00070786 -0.843732893
+-1.34512806 0.156207696 -0.325964153 -0.0755059719 -0.649371028 0.00795174483 -0.595482111 -0.428443849
+-0.979119956 0.763353229 0.148662359 0.302853584 -0.477031887 -0.12045034 -0.509730518 -0.388392597
+-0.792266071 0.564892471 0.169129521 0.123028047 -0.298447758 0.378563136 -0.043015033 -0.0478084646
+-0.656097651 1.06563342 0.443225265 0.510566592 -0.18714501 -0.0121739469 -0.516705275 -0.0374417119
+-0.724311888 0.458185911 -0.285650313 0.211620674 -0.466056556 0.505035818 -0.160697669 0.273271114
+-0.441471606 0.94506377 0.154801369 0.552135289 -0.259316295 0.451949209 0.00575897424 0.264052778
+-0.331047386 0.722025514 0.152264729 0.401842982 -0.242048919 0.829294682 0.175304353 0.427550644 -0.246597305
+1.09387565 0.367284119 0.710001588 -0.183223799 -1.19731176 -0.620024979 -0.00733531779 0.49944827 -1.60455072
+-1.08423579 -0.563192964 -0.102309905 -0.506148458 -0.35706082 0.485178232 0.503872871 -0.693200469
+-0.796877444 0.171354741 0.0658440515 -0.356666297 0.352822572 -0.0103595844 0.624632299 -0.937623918
+-0.238191098 -0.618733943 -0.081178695 0.202397197 0.554872692 0.409537762 0.676161706 -0.209200501
+0.0176611282 -0.0148567585 0.046894934 -0.54456526 -0.11628101 0.383529544 0.840459347 -1.07062769 -0.70013237
+-0.20078966 0.160984114 -0.0204287004 -0.0783070549 0.848944068 0.755696893 -0.25261718 -0.414355576
+0.541855931 0.253724962 0.0558321252 0.701999605 0.438687831 0.917248428 -0.619273484 -0.0175996963
+-0.197579399 0.182183608 0.512681067 0.634516835 0.764452994 0.768756509 0.0787383616 0.14090611 0.218614087
+0.367268831 -0.817778051 -1.12425566 0.387962371 -0.0565589927 -1.08162308 -1.50928414 0.110335067
+-0.449286222 -0.154747039 -0.742419899 0.870573163 0.216761649 -0.499879241 -1.17028737 0.428517818
+-0.254594833 -0.0155603057 -0.107888132 0.411627173 0.172469765 -0.397960454 -0.65586704 -0.0964805186
+-0.517467022 0.520285368 0.206338868 0.730533719 0.248923481 0.091906324 -0.448695302 0.229179353 -0.267734796
+-0.114676498 -0.758427322 0.897130966 0.288829952 -0.521168172 -1.20788097 0.41518119 -0.251467109 0.258562535
+-0.448580652 1.15255117 0.442949593 0.0507168621 -0.756948471 0.859161019 -0.0448762849 0.428407013
+0.118622087 0.903973103 0.442473978 -0.0148536768 -0.492780715 0.303450286 -0.253892273 0.832651019
+0.280654639 1.12223423 0.468731254 0.336377323 -0.137643814 0.613608956 -0.123987988 -0.612223446 0.145368665
+-0.815544128 -0.166555122 -0.848395526 -0.297839642 -1.22691858 -0.742555618 0.0920435935 0.312930495
+-0.297053188 -0.236365959 -0.116346575 0.0517893694 -0.531457722 -0.642711043 -0.0283847451 0.60908401
+-0.375305891 0.234193921 -0.514944434 0.18093507 -0.977576673 -0.390783876 0.543998063 0.751900494 0.035266757
+0.225517914 0.259238482 0.394658715 -0.335899532 -0.333769679 -0.0356686413 0.539438903 -0.285301536
+0.195542783 -0.512053072 -0.0229438655 -0.801468253 -0.425604939 0.483712345 0.475154757 0.139836356
+0.126141861 0.281460583 0.190804482 -0.225738198 -0.224773318 0.398319393 0.898441553 0.0381327458 0.478704333
+-0.106209785 0.350097716 -0.532653928 -0.103716739 0.831829607 0.915532291 0.362747252 0.537577689 0.42150417
+0.449809551 -0.0950560272 -0.160767853 -0.260258913 -0.472821206 -0.308528334 -0.732940555 -0.395957828
+-0.788931012 -0.661702454 -1.20380867 0.402652979 -0.120189026 0.0277058519 -0.562825084 0.0707596689
+-0.475373864 -0.32939589 -0.960113883 0.248750791 -0.0150272902 0.106153511 -0.342395216 -0.0724346414
+-0.468283683 -0.495155543 -0.894858778 0.723458648 0.385676324 0.339185417 -0.095754087 0.418972552
+-0.0396805443 -0.089929238 -0.617842972 0.22765772 -0.171446338 0.125420183 -0.385092407 0.0257283188
+-0.531721294 -0.259833634 -0.902315259 0.697337866 0.166403949 0.513414562 -0.174723297 0.500665665
+-0.22588478 0.0810839161 -0.582506835 0.756662548 0.317509681 0.408661515 0.00957911555 0.335004956
+-0.139231443 -0.0305118188 -0.605562091 1.08479202 0.561244428 0.638046443 0.0797533691 0.682336092
+0.0890583396 0.231987223 -0.278440773 -1.54573762 -0.785300612 -0.299507976 0.138653845 -0.750335991
+-0.619694173 -0.300538778 -0.230680272 -0.0224438012 -0.035811916 0.35180968 0.241552263 -0.108451441
+0.185252845 -0.163190231 -0.101861946 0.467169672 0.495705515 0.358770013 0.381762922 0.281480044 0.389796019
+0.328216851 0.290784866 -0.893176079 -1.41106403 -0.269494206 -0.777138948 -0.242623612 -0.819515109
+0.309755862 -0.292438805 -0.360206008 -0.994370103 0.160205141 -0.533590913 0.156835571 -0.425600201
+0.713661432 -0.0253484696 -0.297341228 -0.556705415 -0.149273723 -0.506720603 0.209372044 -0.149809912
+0.3004978 -0.157851651 0.171964541 -0.160492346 0.226804078 -0.311261982 0.58935976 0.142564252 0.635116041
+0.0252654515 -0.299336791 -0.86563462 0.443601906 -0.147045165 -0.0364921503 -0.702112615 0.553812444
+-0.163824856 0.134520844 -0.577909827 0.80708015 -0.0624818802 0.345866293 -0.433411181 0.87312156
+0.0627655461 0.275959015 -0.0856748745 0.595968604 0.100683279 0.311037779 -0.191454917 0.466825366
+-0.0746321008 0.589997828 0.100018792 0.632699966 0.0070286789 0.712507367 -0.00726165622 0.741252422
+0.117446631 -0.517250955 -0.867060959 -0.926219642 -1.23419118 0.183814421 -0.215548873 -0.187779143
+-0.797905087 0.073140271 -0.437157273 -0.443504155 -1.03431129 0.655693293 0.0515385047 0.221834794
+-0.500384629 0.0335341208 -0.396178842 -0.47342056 -0.958044112 0.541610122 0.157224655 -0.0507660769
+-0.44323954 0.374118358 0.0419870652 -0.234599039 -0.685567498 1.00199461 0.490764499 0.289440304 -0.289383888
+0.0956183821 -0.38507095 -0.103063986 -0.642918766 0.395279527 -0.264759004 0.133528218 -0.608819902
+0.511619449 -0.097881183 0.215550318 -0.480382085 0.757418513 0.0998646691 0.333792299 -0.378004879
+0.553055644 0.0601939745 0.170541972 -0.386978328 0.564651489 0.0709892437 0.168833375 -0.430803299
+0.908516943 0.247768313 0.352665812 -0.305262536 0.963469028 0.300903618 0.476587445 -0.140399814 -0.171060368
+-0.464461356 -0.680153966 -1.01873171 0.249206707 -0.0607582517 -0.0775127038 -0.581527293 0.109593146
+-0.463702083 -0.389891446 -0.936654449 0.69361639 0.44770202 0.255659491 -0.209136844 0.416689813 -0.189726725
+-0.167367682 -0.699227273 0.985780358 0.552143097 0.0604631677 -0.233114779
+    """,
+    """
+-0.925720811 -0.312152445 0.128640115 0.445227236 -0.687490344 -0.465951592 -0.279610991 -0.0838426054
+-0.00523325987 -0.0342519954 0.318681806 0.365298182 -0.350677878 -0.237273857 -0.514590681 -0.26291582
+0.305693239 0.401821822 0.228672862 0.214629784 -0.169579029 -0.0717616081 -0.0343241245 0.0541958027
+-0.620435834 -0.507630825 0.103041939 0.0582958311 -0.0982653201 -0.0949855074 0.409816325 0.364160955
+-0.197607845 -0.920529664 0.420045823 -0.437903553 0.473689437 -0.472846389 0.952069938 0.012410434
+-0.364655316 -0.177701339 -0.221979648 -0.14761506 -0.0342623293 0.290284842 0.109215826 0.247632995
+0.0131016765 -0.651611328 -0.0149388956 -0.749829113 0.607301235 -0.0895882547 0.591192901 -0.177404687
+-0.519250095 -0.344651878 0.293378532 0.377163798 -0.389477313 -0.226863429 0.290657938 0.30660674
+-0.119684197 -0.94191879 0.65977335 -0.16954723 0.192521423 -0.704280555 0.78578192 -0.134106904 -0.265498877
+0.100074895 0.0939547941 0.194155172 -0.377639174 0.0799974501 -0.08845485 0.145313874 0.0790613815
+-0.49010703 0.24517332 -0.424191207 0.250343531 -0.456909567 0.364478379 -0.336644262 -0.231322363 -0.42628482
+0.0107049365 -0.155076995 0.298223138 0.268209815 0.411305904 0.245427117 -0.131799832 -0.933040142
+0.240786076 -0.52878046 0.660530627 -0.128648341 0.816784024 0.0132069951 0.169911131 0.205917701 -0.618222713
+-0.56771034 0.601385415 0.661292195 -0.134313837 -0.171383351 0.33510828 -0.323284835 -0.437530041 -1.06663132
+0.979898632 0.258872718 0.226856709 -0.500169992 -0.220728889 -0.302008837 0.144612759 0.152220234
+0.0259354636 -0.0627792627 0.124248967 0.129395366 -0.0692637265 -0.80234164 0.481379241 -0.256835103
+0.383098841 -0.426955849 0.663353205 -0.167055726 0.230862394 0.329482853 -0.389115721 -0.292962313 0.2149169
+0.351786375 -0.472393036 -0.328162551 0.29027313 -0.23439531 -0.110572062 -0.850194275 0.66119343 -0.108291343
+0.000717277289 -0.708743453 0.0702078566 0.107088007 0.0136857666 0.127910435 0.280823946 -0.444276035
+0.384538114 -0.351405144 0.493544966 -0.337595344 0.523556471 -0.278455824 0.455575705 -0.140532628
+-0.299196482 -0.865889728 0.687707186 0.0539298728 -0.0108997747 -0.668039143 0.543301225 0.0919377208
+-0.488588452 -1.13275909 -0.870910943 -0.383519828 -0.235492945 0.269077152 -0.29535377 0.0197418425
+-0.0145866219 0.496943951 -0.57483983 -0.45472008 -0.0565199591 0.0194940493 -0.0946369544 -0.162425071
+0.389885753 0.297239751 -0.67359966 0.0878525153 -0.441877186 0.0615716353 -0.310834318 0.316941559
+-0.100184001 0.408395678 -0.401941448 -0.165840268 -0.376879185 -0.159465462 0.242428079 0.264784068
+0.213138223 0.20622009 -0.592907429 -0.159972653 0.241649657 0.448089927 -0.66083771 -0.228366256
+-0.0448824465 0.253186524 -0.265097499 -0.505714417 0.463357151 0.216489062 -0.152905926 -0.536774278
+0.455682844 0.0843795538 -0.380190015 0.27650097 -0.0294081867 0.498053998 -0.608438849 0.117568158
+-0.301451534 0.238168791 -0.098774381 -0.0666736662 0.131593123 0.015719017 -0.0141795231 -0.20917052
+0.0498201922 -0.0553688519 -0.541051686 -0.258749008 0.149715945 0.211015031 -0.298403531 -0.175211012
+0.250621259 0.392288804 -0.0531140305 -0.92123282 0.55400759 -0.250332862 0.319627315 -0.569848776 0.873705745
+-0.0383877754 -0.353925645 -0.0111237001 -0.0872974768 0.0422989018 -0.173742443 0.184648558 0.060092099
+0.160749301 0.0251085702 -0.533688843 0.157341242 -0.53398937 0.458905756 -0.250955939 0.510674775
+-0.241847411 -0.494969606 -0.14654541 0.420769572 0.560358763 -0.624934554 -0.248397961 0.164492652
+0.290678322 0.0846609324 -0.867862105 0.822240472 -0.0332388356 0.0909992158 -0.821789801 0.749083817
+-0.129230902 -0.326153398 0.219318449 0.205762222 0.295194983 -0.491281718 -0.0316073783 -0.0859318003
+0.188388035 0.195012376 -0.562321305 0.400859654 -0.322834522 0.188123256 -0.528570592 0.32634452 -0.407604754
+-0.54511714 -0.000995606766 -0.353790671 0.0352270007 0.0236947145 0.293593347 -0.0764528662 0.388405532
+-0.403086543 -0.299955577 -0.180402204 -0.0294692889 0.232780904 0.150904894 0.311210006 0.228222013
+-0.129194722 0.491445005 -0.90353924 -0.325931817 0.333388954 0.880791128 -0.442050815 0.0138362255
+-0.108093232 0.216006666 -0.792424858 -0.529201508 0.578113377 0.666233957 -0.155355945 -0.132254764
+-0.291735619 0.014017337 0.0262284018 0.321570009 -0.181440383 0.0642738193 -0.17772533 0.125134215
+-0.185046807 -0.315985918 0.280126721 0.0721374229 0.0626655445 -0.194831148 0.336669028 0.115448028
+0.0728200674 0.60724318 -0.527292371 -0.0454036221 -0.0613935664 0.453953922 -0.674112678 -0.200542703
+0.184970543 0.192654952 -0.336053669 -0.404563218 0.315123409 0.179236054 -0.353348941 -0.429147571
+-0.213297129 -0.210862115 0.0339017175 0.00135416689 0.152984023 0.0685198531 0.295943707 0.157178298
+0.0138743734 -0.799270272 0.372085124 -0.39464286 0.561224043 -0.319416136 0.778154612 -0.0836324766
+0.213861331 0.24531211 -0.511339188 -0.459533095 0.461504221 0.544630229 -0.26292178 -0.252882391 0.326278299
+-0.221679047 -0.23400037 -0.957263291 0.819753051 0.124992058 0.190128848 -0.470313609 -0.132023618
+-0.11177671 0.26296857 0.290029258 -0.130897745 -0.169573128 0.122563705 0.0196430888 0.116772979 -0.82425487
+0.616436541 -0.240674242 0.340935588 -0.616075754 0.577355444 -0.2433604 0.206663117 0.384957433 -0.299736023
+-0.190921217 -0.0131640304 0.259671837 -0.379707605 -0.296631366 0.406489074 -0.242377132 -0.0681174472
+-0.769958198 0.511435747 -0.227926612 -0.102147713 -0.796778381 -0.519654989 0.130525172 0.0178199653
+0.51661998 -0.586884916 0.00200868933 -0.131806403 0.448560297 -0.436001509 -0.173925146 0.127283782
+0.267041832 -0.137718394 -0.258552372 0.316003859 0.132993132 -0.568680584 0.295106888 -0.379504085
+0.399498969 -0.366905242 0.288439184 -0.14044705 0.321981698 -0.268264711 0.0410177708 -0.212834075
+0.113981597 0.0468306877 0.0580846816 0.0463920794 0.126778096 -0.18740651 0.41411373 0.516387165 1.0086621
+-1.02583981 -0.395354956 -0.40964815 0.063286677 0.0656832606 -0.100042619 0.747863293 0.560392737
+-0.621969104 -0.852522969 0.0554720052 -0.238554031 -0.0253669526 0.681614518 0.270345718 0.813808262
+-0.996742129 -0.253634453 -0.628589034 -0.0282811187 0.113106847 0.218053669 0.342814267 0.300437093
+-0.491650015 -0.582113802 -0.306214541 -0.368112475 -0.201966286 0.105926074 0.412527263 0.559675634
+-0.553740323 -0.277387083 0.114429481 0.260776103 0.159186184 -0.508658886 0.786171556 0.0480872467
+0.0587167665 -0.716671348 0.621438861 -0.261865914 -0.259244561 0.287132621 0.0905510113 0.406221211
+-0.488396108 0.0324434713 -0.0953853726 0.102822162 0.251405895 -0.320144713 0.364804864 -0.328680634
+0.147788435 -0.478853077 0.2546691 -0.331633061 -0.155929312 0.228656888 0.722698927 0.934412241 -1.10150075
+-0.528066933 -0.169943601 0.14571698 0.272047371 -0.467116684 1.07881343 0.239542529 -0.40576458 -1.09065807
+0.299843937 -0.427249163 -0.0559242293 0.532302201 0.47577545 0.775153816 -0.902653039 -0.326350152
+-0.42626676 -0.177891925 0.197371051 -0.18499212 0.614381492 0.0543823205 -0.307549268 -0.880451322
+-0.0623915642 -0.724554777 -0.234231547 0.336857289 -0.347312212 0.276904732 -0.0767211094 0.290567279
+-0.133663177 0.336399704 -0.193877369 -0.0469104983 -0.227016523 0.0445324704 0.031854108 0.0307396073
+0.0978556648 0.0555850454 -0.085825853 0.749481678 -0.837842643 -0.0529175811 0.220293298 0.753545225
+-0.669249415 0.0526658483 0.00239667878 0.359102964 -0.712675571 -0.326272309 0.376333535 0.540431321
+-0.338625401 -0.188278213 0.145562857 0.571083665 0.279853553 0.628003061 -0.553475499 -0.187937438
+-0.633296907 -0.213495895 0.187392488 0.0740997195 0.427821368 0.306812465 -0.365259111 -0.580863953
+-0.264280438 -0.310237825 0.341646522 0.986062527 -0.227544188 0.267025352 -0.449935943 0.144043833
+-1.02717006 -0.474626809 0.373618841 0.460389465 -0.104831263 -0.166285962 -0.186109364 -0.224319756
+-0.725697279 -0.800156713 0.0915419832 0.228803262 0.163689479 0.210334778 -0.101288565 -0.0334839225
+0.00205567712 0.0055628675 0.277452826 -0.404123068 0.460331529 -0.233213574 0.292735726 -0.478974074
+0.43483451 -0.302760065 0.208047986 0.491240412 -0.353335619 -0.119071372 0.132589027 0.374267429 -0.456249356
+-0.270424396 0.350037366 -0.0811069459 -0.136582494 -0.695886552 0.513255477 -0.0433503762 -0.122889929
+-0.725362301 0.165525079 0.308235586 0.438716859 0.558186531 -0.520496726 -0.408900738 -0.340750426
+-0.241366148 0.375983387 -0.414823502 0.714104474 -0.022012338 -0.195902213 -0.917324722 0.0959299728
+-0.750768125 0.377950013 0.658225715 -0.144983053 0.118441202 -0.387932926 -0.0314972438 -0.905099273
+-0.654576778 0.47470367 -0.0311521068 0.195160389 -0.504594326 -0.0995873064 -0.636703253 -0.48487395
+-0.993023813 -0.718364835 -0.395564854 -0.0964841396 0.166008964 -0.299552053 0.0523993894 0.194119841
+0.463231921 -0.471841753 -0.492225081 0.0352705717 -0.0490278676 0.175837904 -0.177752882 0.483478397
+0.244262069 -0.555884838 0.0361430831 -0.396605521 0.0415781178 -0.18404007 0.362260103 0.0448720977
+0.367104679 -0.142270476 -0.0860175788 -0.323652148 -0.354031175 0.390172601 0.338388205 0.212340578
+0.0872942805 -0.64272213 -0.239258006 0.246996626 0.415431291 -0.55534631 -0.218560159 0.0953153893
+0.372413874 -0.19976607 -0.481110215 0.492445201 0.199659154 -0.0347154811 -0.45649761 0.547197819 0.135540649
+-0.312964588 0.241429046 -0.00659912452 0.349853992 -0.467280179 0.0555751398 -0.141566515 0.200165585
+0.0137189571 -0.134007946 0.0229281597 -0.213470027 0.113770701 -0.10218107 0.01781087 -0.190898255
+-0.572892487 -0.394006819 0.167940021 0.193674803 -0.32476145 -0.113202952 0.467111707 0.473035097
+-0.120506927 -0.949789584 0.538493276 -0.278263539 0.45134905 -0.565086246 0.914137602 -0.00147987937
+-0.399553299 -0.105612449 -0.0532732233 -0.0359446034 -0.0947044492 0.168049484 0.176680997 0.213019341
+0.137481809 -0.514730275 0.0659142211 -0.64308244 0.558198929 -0.120246179 0.494803816 -0.218761966
+-0.562997103 -0.196716592 0.457003236 0.432872802 -0.468760133 -0.256720692 0.313673824 0.363964766
+0.0263404716 -0.884227812 0.741392016 -0.078734532 0.126948372 -0.771062374 0.800087333 -0.107482128
+-0.316338003 0.089489378 0.182025477 0.229716763 -0.408815414 -0.0345502719 0.0668781847 0.164516658
+0.216558293 -0.567769945 0.311462373 -0.455359578 0.288144141 -0.443218708 0.317640036 -0.382246375
+-0.50811249 -0.102097459 -0.259891778 -0.0731990412 0.0805453658 0.197600558 0.147499412 0.337022185
+-0.292435795 -0.515915871 -0.0420288183 -0.2025958 0.40641588 0.0485516153 0.526253879 0.268061876
+-0.126694024 0.376939982 -0.766271591 -0.391596735 0.437479168 0.845410824 -0.32419017 -0.107443847
+0.0839802623 0.0901681483 -0.7584005 -0.687785685 0.74470067 0.71426779 -0.048168581 -0.202824995 -0.310943753
+-0.115134165 0.171194434 0.234226912 -0.163677201 -0.0318611227 0.0722368956 0.129419729 -0.0933452025
+-0.508683205 0.282307625 -0.000856684521 0.107950866 -0.250761956 0.404626369 0.0798516348 0.115990035
+0.457083732 -0.403662831 -0.145510063 0.0646501184 0.381574094 -0.486000657 -0.27543509 0.250341713
+0.171941698 -0.351991028 -0.520278931 0.366375059 0.154562503 -0.313695103 -0.439146847 -0.20968473
+-0.472853631 0.142301425 -0.0724358633 0.312845021 -0.047443673 0.490907848 0.214462385 -0.0720379204
+-0.911709011 0.366958439 -0.388759166 0.479943365 -0.341382295 0.889630616 0.0775528699 0.150623843
+0.0639931783 -0.406805456 -0.581687748 0.548022091 0.412526786 -0.0196301322 -0.197395071 0.290462434
+-0.266843617 -0.272944421 -1.00069177 0.862733841 0.141288191 0.1637564 -0.530792356 -0.122545063 -0.417880744
+0.363536119 0.140052393 -0.086332567 -0.257150948 0.328323722 0.103501931 0.0955116227 -0.835406661
+0.596436977 -0.247706071 0.326363176 -0.67378974 0.714343667 -0.183170155 0.186749876 0.160405695 -0.167979881
+-0.393354356 0.127164528 0.139900267 -0.214840218 -0.281165838 0.303736895 -0.344453484 -0.104899079
+-0.773308456 0.498523802 -0.162417561 -0.0926983282 -0.714440405 -0.530175865 0.115118578 0.024094969
+0.527950406 -0.52436626 -0.0919615999 0.136481866 0.338795722 -0.290487528 -0.248990178 0.210089564
+0.139260232 -0.0946938768 -0.246023938 0.333494991 0.120058797 -0.450497985 0.323814422 -0.192250967
+0.259950548 -0.304870576 0.27031064 -0.122515529 0.213501081 -0.126360849 0.1021249 -0.231235221 -0.112048015
+0.156944245 0.13017489 0.0930141285 -0.00786348712 -0.0689785555 0.267353684 0.592469513 0.938387156
+-0.953957021 -0.460665554 -0.274380594 0.0579705238 0.0285343397 -0.170359671 0.71493566 0.481542319
+-0.436127007 -0.706932485 0.0946234316 -0.258618563 -0.0904953778 0.554035008 0.312194407 0.676990926
+-0.821547329 -0.198544845 -0.441523671 -0.0987845957 0.223407462 0.21916236 0.334076285 0.209880605
+-0.348279744 -0.560091972 -0.334333092 -0.474632323 -0.291126788 -0.0522483177 0.481069922 0.504739344
+-0.472653508 -0.242562935 0.233715013 0.296751827 0.164106548 -0.603155553 0.681270719 -0.0505007766
+0.095079042 -0.721965313 0.585386753 -0.229175255 -0.185357079 0.153698042 0.0918254927 0.268247694
+-0.44300288 -0.0486050434 -0.0848210752 0.0296098739 0.232940063 -0.278905034 0.198417783 -0.397094935
+0.254335225 -0.448783576 0.240281329 -0.421514541 -0.180224657 0.132033333 0.777858853 0.765311062
+-0.955785394 -0.540227473 -0.0205214191 0.0944574103 0.32607466 -0.498913318 1.05129731 0.237442508
+-0.297087401 -1.09396482 0.305246413 -0.415071338 -0.118396796 0.374949992 0.4338772 0.655255377 -0.817748487
+-0.308603466 -0.307381541 -0.154064104 0.345434874 -0.242429495 0.58255887 -0.148254767 -0.211612627
+-0.859662235 -0.114390574 -0.6319381 -0.240087613 0.227182046 -0.139499724 0.190040335 -0.0646867305
+0.201758832 0.00929703005 0.213501915 -0.112892702 -0.199592859 -0.0233751386 -0.103871904 0.143926308
+-0.0313536115 0.205442071 0.0130009018 0.00100605283 0.578557789 -0.730661571 -0.107898585 0.243145213
+0.632210195 -0.448630899 -0.132396668 0.0812330917 0.269869536 -0.586656332 -0.504551947 0.460589826
+0.494545549 -0.242490351 -0.313016832 0.161993682 0.364276707 0.34040311 0.610935807 -0.539668441 -0.244478047
+-0.393879294 -0.114359245 0.148098931 -0.0872675627 0.412610888 0.224400401 -0.285702467 -0.632163584
+-0.136099845 -0.391865671 0.336211205 0.772684395 -0.182729766 0.127955154 -0.308926612 0.105092324
+-0.80243361 -0.516359627 0.321474612 0.434944749 -0.205552146 -0.228475139 -0.0817222148 -0.281838655
+-0.643884242 -0.67392236 0.0744064897 -0.0534235388 0.222395748 0.128584743 0.0242721159 -0.204029217
+0.160002694 0.0378276408 0.117864132 -0.522084773 0.408105046 -0.282690257 0.239106014 -0.45978108 0.441025376
+-0.419919699 0.170811757 0.352968395 -0.283023328 -0.208302334 0.231051415 0.289398193 -0.284979552
+-0.295967996 0.418036461 -0.122892909 -0.257582158 -0.773580551 0.502217174 -0.027842747 -0.217541754
+-0.771727502 0.179023013 -0.0249979254 0.54049021 0.394968659 -0.403137058 -0.503415048 -0.171957806
+-0.316353828 0.27958256 -0.46857056 0.686282396 -0.058354713 -0.192437679 -0.837704241 0.237598836 -0.59602654
+0.353595346 0.352511257 -0.045918446 0.0255308729 -0.247271851 -0.190097913 -0.716281772 -0.664552093
+0.417295456 -0.0732506812 0.0463813022 -0.699840009 0.0980591476 -0.552949488 -0.481114894 -0.983639836
+-0.768581033 -0.168745443 0.183124885 0.377606332 -0.422532976 -0.415852815 -0.0221811887 -0.0232516378
+0.237399444 0.0331573337 0.434153855 0.250665545 -0.130915821 -0.0315726474 -0.382462382 -0.296195686
+0.319484949 0.409549803 0.169092789 0.122330911 0.0329187661 0.0647421628 -0.00736117316 -0.15767698
+-0.470047444 -0.282096595 0.121397182 0.11169634 -0.114288174 -0.0690316856 0.387485266 0.373375356
+-0.0766712055 -0.809214711 0.435857922 -0.291234225 0.491129279 -0.398051709 0.775976479 0.000720303215
+-0.258019626 0.0485276096 -0.142101377 -0.123256631 -0.0169481151 0.200643629 0.0800347254 0.15731813
+0.108080275 -0.445207387 0.000822681061 -0.600915551 0.525271893 -0.117599197 0.386085898 -0.273483634
+-0.376132488 -0.205270469 0.428692758 0.332093447 -0.385965765 -0.15091826 0.218674541 0.268989444
+0.0139378347 -0.803238094 0.666643798 -0.14859587 0.259541452 -0.655042589 0.745434463 -0.239928603
+-0.181799725 0.201124176 0.175054729 0.254112601 -0.379345238 0.0206454322 -0.101789542 0.0243255626
+0.198507085 -0.329800338 0.315071851 -0.334324241 0.230691656 -0.370559961 0.211933896 -0.496990919
+-0.200599298 -0.354166538 0.0538423434 -0.186155722 0.278387666 0.166064709 0.357898444 0.236380577
+-0.119562775 -0.824235022 0.18332994 -0.488484383 0.619646966 -0.13361755 0.731145144 -0.059728194
+0.0785917267 0.0977454856 -0.426709294 -0.441523492 0.462892532 0.404230088 -0.163664922 -0.195357755
+0.298341542 -0.194428474 -0.419955671 -0.919310212 0.733605921 0.225450963 0.0739478245 -0.470394999
+-0.164156288 -0.349493414 0.254179925 0.0949091092 -0.054310184 -0.142861918 0.194281057 0.0570723042
+0.0384058878 -0.689834774 0.419256032 -0.309816003 0.3243635 -0.38467887 0.576510429 -0.144515023 0.104584865
+0.210300863 -0.192642719 -0.258345842 0.126543447 0.191928402 -0.439023316 -0.295666367 0.3093234 -0.18678759
+-0.122852229 -0.638347864 0.383077025 -0.236538127 -0.108103111 -0.682359576 0.0168508589 0.0263707023
+0.0726700649 -0.124316595 0.133517772 -0.453224033 0.185085312 -0.383040398 0.357029468 -0.228320614
+0.298198372 -0.33045274 0.237915486 -0.119837128 -0.389938086 -0.8313694 0.471065789 0.130894706 -0.116342701
+-0.669877291 0.51940906 -0.0197783727 -0.54501003 -0.94065702
+    """,
+)
+CHARGE_OFFSETS = [0.0, 0.9899576877509446, 2.3523009146359604, 2.7361175975164027, 2.045837769809374, 0.8860849705688197, -0.07403712119681617, -1.3047149655344255, -2.7782266444637234, -3.477581226011033, -4.249693391684336, -5.226125487738582, -5.84741075745872, -7.907641490964593, 0.0, 0.0]
+
+
 STEPS = ((7, 0), (9, 0), (11, 1))
 
 
@@ -1954,7 +2648,7 @@ def main():
 
     order = (0, 2, 4, 6, 8, 9, 7, 5, 1, 3, 10)
     op = AnchorSweep(STEPS, order)
-    model = FastSeed(None, op)
+    model = TiledSeed(None, op)
     v = np.ones(op.count, dtype=np.float32)
     model.fill(op, v)
 
