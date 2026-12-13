@@ -151,6 +151,9 @@ class Tail:
             low, high = word & self.mask, word >> self.low.bits
             h = self.high.pop[high].astype(np.int32)
             return self.starts[weight,h] + self.sizes[weight-h]*self.high.ranks[high] + self.low.ranks[low]
+        return self.high_map(weight)[word >> self.low.bits] + self.low.ranks[word & self.mask]
+
+    def high_map(self, weight):
         if not hasattr(self, "high_offsets"):
             self.high_offsets = {}
         if weight not in self.high_offsets:
@@ -159,7 +162,7 @@ class Tail:
             self.high_offsets[weight] = (
                 self.starts[weight,h] + self.sizes[l]*self.high.ranks
             ).astype(np.int32)
-        return self.high_offsets[weight][word >> self.low.bits] + self.low.ranks[word & self.mask]
+        return self.high_offsets[weight]
 
     def dense_blocks(self, weight):
         starts = self.starts[weight]
@@ -335,6 +338,39 @@ class AnchorSweep:
         index = 2*((1 << p)-1+prefix) + (tag.bit_count()==2)
         return p, turn, pattern, self.weight-base.bit_count(), int(self.offset[index])
 
+    def component_rank_plan(self, layouts):
+        # A local pattern changes at most six bits. Many patterns reuse the
+        # same rank on one side of the rectangular tail. Compute that rank
+        # once per suffix tile and add the two rank contributions per row.
+        split = {}
+        low = {}
+        high = {}
+        groups = []
+        for layout in layouts:
+            group = []
+            for depth, turn, mask, weight, offset in layout:
+                tail = self.tails[depth]
+                source = split.setdefault((depth, turn), len(split))
+                word = mask >> (3*(depth+1))
+                lo = low.setdefault((source, word & tail.mask), len(low))
+                hi = high.setdefault((source, word >> tail.low.bits, weight), len(high))
+                group.append((lo, hi, offset))
+            groups.append(group)
+        parts = [(turn, 3*(depth+1), self.tails[depth]) for depth, turn in split]
+        low = [(source, local, parts[source][2].low.ranks) for source, local in low]
+        high = [(source, local, parts[source][2].high_map(weight)) for source, local, weight in high]
+        return parts, low, high, groups
+
+    def component_update(self, values, ids):
+        block = values[ids]
+        for bit in (1, 2, 4):
+            if bit >= ids.shape[0]:
+                break
+            stripes = block.reshape(-1, 2*bit, ids.shape[1])
+            stripes[:, :bit, :] += stripes[:, bit:, :]
+        # The all-source pattern has no destination on any shear.
+        values[ids[:-1]] = block[:-1]
+
     def component_gates(self, values, first, second, gates, s, chunk):
         # Freeze the 3(c-2) exterior bits. Their first nonuniform column
         # orients the orbit independently of which short edges are used.
@@ -376,22 +412,30 @@ class AnchorSweep:
                             continue
                         fixed = int(place(np.uint64(exterior)))
                         layouts = [[self.component_layout(fixed,int(mask)) for mask in local] for local in patterns]
+                        shared = math.comb(tail.bits, weight) >= 1024
+                        if shared:
+                            parts, low, high, plans = self.component_rank_plan(layouts)
                         for _, suffix in tail.chunks(weight,max(1,chunk//8)):
                             frozen = place((suffix << (3*(p+1))) | exterior)
                             rotated = self.rotate(frozen)
                             views = (frozen,rotated,self.rotate(rotated))
-                            for layout in layouts:
-                                ids = np.empty((len(frozen),len(layout)),dtype=np.int32)
-                                for j,(depth, turn, mask, weight0, offset) in enumerate(layout):
-                                    words = (views[turn] | mask) >> (3*(depth+1))
-                                    ids[:,j] = offset + self.tails[depth].rank(words,weight0)
-                                block = values[ids]
-                                for bit in (1,2,4):
-                                    if bit >= len(layout):
-                                        break
-                                    stripes = block.reshape(len(ids),-1,2*bit)
-                                    stripes[:,:,:bit] += stripes[:,:,bit:]
-                                values[ids] = block
+                            if shared:
+                                lhs = [(views[turn] >> shift) & tail.mask for turn, shift, tail in parts]
+                                rhs = [views[turn] >> (shift+tail.low.bits) for turn, shift, tail in parts]
+                                left_ranks = [ranks[lhs[source] | local] for source, local, ranks in low]
+                                right_ranks = [ranks[rhs[source] | local] for source, local, ranks in high]
+                                for plan in plans:
+                                    ids = np.empty((len(plan), len(frozen)), dtype=np.int32)
+                                    for j, (lo, hi, offset) in enumerate(plan):
+                                        ids[j] = offset + left_ranks[lo] + right_ranks[hi]
+                                    self.component_update(values, ids)
+                            else:
+                                for layout in layouts:
+                                    ids = np.empty((len(layout), len(frozen)), dtype=np.int32)
+                                    for j, (depth, turn, mask, weight0, offset) in enumerate(layout):
+                                        words = (views[turn] | mask) >> (3*(depth+1))
+                                        ids[j] = offset + self.tails[depth].rank(words, weight0)
+                                    self.component_update(values, ids)
 
         # Rotation can act within the local pairs when the exterior is entirely
         # uniform. This exceptional set is small and closed. Evaluate its
@@ -582,9 +626,9 @@ def unpack_codes(payload, width, block):
 
 
 class AdaptiveStorage:
-    block = 256
-    stride = 350
-    blocks_per_tile = 128
+    block = 128
+    stride = 170
+    blocks_per_tile = 256
 
     def __init__(self, values, predictor, global_budget=False, target_step=None):
         self.size = len(values)
@@ -729,9 +773,6 @@ def tile_ratio(witness,values):
         raise ArithmeticError("ratio shift outside exact range")
     numer = ((y & 0x7FFFFF) | 0x800000).astype(np.uint64) << shift.astype(np.uint64)
     denom = ((x & 0x7FFFFF) | 0x800000).astype(np.uint64)
-    b = 8_495_166
-    if np.all(numer <= b*denom):
-        return b
     return int(((numer+denom-1)//denom).max())
 
 
@@ -2667,13 +2708,18 @@ def main():
         print(f"Advance {k+1}: {perf_counter()-start:.3f}s", file=sys.stderr, flush=True)
     if v.min() < np.finfo(f).tiny or not np.isfinite(v.max()):
         raise ArithmeticError("trial must be positive finite binary32 normals")
-    witness = AdaptiveStorage(v, model, target_step=0.001821)
+    witness = AdaptiveStorage(v, model, global_budget=True)
 
     for k in range(2):
         sweep(op, v, not (k+2) % 2)
         print(f"Proof {k+1}: {perf_counter()-start:.3f}s", file=sys.stderr, flush=True)
     factor = witness.max_ratio(v, tile_ratio)
-    exact = (factor << 20) * Fraction(1 << 23, (1 << 23)-1)**308
+    # Each component group has three addition levels. In the general
+    # branch loop each row can receive at most seven additions.
+    additions = 2*sum(3 if group[0]<=1 else 7 for group in op.schedule)
+    # A positive normal binary32 result is within half the next gap of
+    # the exact sum. That gap is at most 2^-23 times the rounded result.
+    exact = (factor << 20) * Fraction((1 << 24)+1, 1 << 24)**additions
     scale = 10**10
     lo, hi = 0, 4517987692
     if exact > exp_lower(Fraction(66*hi, scale)):

@@ -2,7 +2,7 @@
 
 The upper endpoint is for the natural-log entropy per lattice site of close-packed dimers. The lower endpoint 0.440 is the one-sided allowance in the problem brief. The program generates a positive trial vector and verifies every row of the transfer in a one-core Python 3.12 and NumPy replay. It uses no external files or network.
 
-The optimized local replay covered 388,934,370 orbits and printed [0.440, 0.4517876998] in 533.572 seconds under the 2 GiB limit. The declared upper endpoint is 0.451788. It improves the 0.4517987693 upper endpoint in [PR #250782](https://github.com/lefttosolve2/open-math-agents/pull/250782).
+The local transfer replay covered 388,934,370 orbits in 486.294 seconds under the 2 GiB limit. Its exact integer ratio ceiling was 8,495,076. Applying the rounding bound below gives [0.440, 0.4517872105]. The declared upper endpoint is 0.4517874.
 
 ## Quotient and central sector
 
@@ -20,12 +20,14 @@ The parity-coded state is updated in absolute coordinates. Discarding an occupie
 
 Rotation acts freely on weight-16 masks since 16 is not divisible by three. The first nonuniform column fixes an orientation and gives 388,934,370 stored representatives. Updates on a fixed anchor are blockwise shears. When the anchor can move, freezing the exterior leaves at most three local two-state switches. Their supports are counted once. An all-uniform exterior is treated by summing the branches on true rotation orbits. These procedures were compared on unequal integer trials with full-state small transfers.
 
-The seed, polynomial, and compressed encoding only propose a positive vector. The proof begins with the decoded binary32 values $q$ and applies two unscaled sweeps. Each of the 44 groups contributes at most seven additions along a dependency path. All nonzero terms are positive and normal, and the final values are checked. Accounting for one full binary32 ulp per addition therefore gives $Aq\le (1-2^{-23})^{-308}y$, where $y$ is the computed image. The integer significands and bounded exponent shifts yield a per-row ceiling of $2^{-20}y_i/q_i$. The program first compares the integer numerator with a fixed factor times the integer denominator. If the tile passes, that factor bounds each ceiling. Otherwise the program computes the largest ceiling by division. With the resulting bound $b$, Collatz's inequality gives
+The seed, polynomial, and compressed encoding only propose a positive vector. The proof begins with the decoded binary32 values $q$ and applies two unscaled sweeps. The seven groups per sweep that touch either of the first two anchor columns have at most three addition levels, including the uniform-exterior exception. The other fifteen groups have at most seven additions along a dependency path. The path length through two sweeps is therefore at most 252.
+
+For a positive normal binary32 result $r$, round-to-nearest puts the exact sum at most half the gap to the next value above $r$. This gap is at most $2^{-23}r$, so the exact sum is at most $(1+2^{-24})r$. The decoded values and final values are checked to be positive and normal. The intermediate values stay normal because the proof uses only positive additions. If $y$ is the computed image, it follows that $Aq\le (1+2^{-24})^{252}y$. Integer significands and bounded exponent shifts yield a per-row ceiling of $2^{-20}y_i/q_i$. With the maximum $b$, Collatz's inequality gives
 
 $$
-\rho(A)\le b\,2^{20}(1-2^{-23})^{-308}.
+\rho(A)\le b\,2^{20}(1+2^{-24})^{252}.
 $$
 
-A rational Taylor lower sum through degree 210 checks that this expression lies below $\exp(66u)$ for the reported decimal upper endpoint $u$. The seed data consists of fitted motif coefficients and charge offsets. The source lists the coefficients as decimal numbers in the order of the least four-column code in each three-lane rotation orbit. The program expands those coefficients to the full 4,096-code tables. The code regenerates the seed lookup tables and checks the actual decoded vector. No accuracy assumption on the seed, extrapolation or quantization enters the proof.
+A rational Taylor lower sum through degree 210 checks that this expression lies below $\exp(66u)$ for the reported decimal upper endpoint $u$. The seed data consists of fitted motif coefficients and charge offsets. The source lists one decimal coefficient per three-lane rotation orbit of each four-column motif. The 128-row codec selects a common packing budget across all tiles. The code regenerates the seed lookup tables and checks the actual decoded vector. No accuracy assumption on the seed, extrapolation or quantization enters the proof.
 
 The double-cover method follows [He](https://arxiv.org/abs/2607.28810). The central-sector and positive shear arguments build on [PR #240924](https://github.com/lefttosolve2/open-math-agents/pull/240924). The pending upper endpoint used as the comparison is from [PR #250782](https://github.com/lefttosolve2/open-math-agents/pull/250782).
