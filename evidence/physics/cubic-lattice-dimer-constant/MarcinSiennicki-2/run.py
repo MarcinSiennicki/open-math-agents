@@ -2721,9 +2721,9 @@ def main():
     # the exact sum. That gap is at most 2^-23 times the rounded result.
     exact = (factor << 20) * Fraction((1 << 24)+1, 1 << 24)**additions
     scale = 10**10
-    lo, hi = 0, 4517987692
+    lo, hi = 0, 4517874000
     if exact > exp_lower(Fraction(66*hi, scale)):
-        raise ArithmeticError(f"target was missed with factor {factor}")
+        raise ArithmeticError(f"declared upper endpoint was missed with factor {factor}")
     while hi-lo > 1:
         mid = (lo+hi)//2
         if exact <= exp_lower(Fraction(66*mid, scale)):
